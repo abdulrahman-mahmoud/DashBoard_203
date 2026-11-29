@@ -131,7 +131,7 @@ function getCleanRoot(divId) {
   return root;
 }
 
-/* ---------- CHART 3: Enrollment by School & Scholarship Tier ---------- */
+/* ---------- CHART 4: Enrollment by School & Scholarship Tier ---------- */
 function renderColumnChart() {
   const { year, school } = getActiveFilters();
   const mode = (document.querySelector('input[name="colMode"]:checked') || { value: "clustered" }).value;
@@ -306,7 +306,7 @@ function renderLineChart() {
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 4: Course Pass Rate Heatmap ---------- */
+/* ---------- CHART 5: Course Pass Rate Heatmap ---------- */
 function renderHeatmapChart() {
   const { year, school } = getActiveFilters();
   const filtered = DB.Course_Metrics.filter(m =>
@@ -408,40 +408,28 @@ function renderStandingChart() {
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 5: University -> Schools -> Programs Drill-Down ---------- */
-function renderHierarchyChart() {
+/* ---------- CHART 3: Employment Rate by Program ---------- */
+function renderEmploymentChart() {
   const { year, school } = getActiveFilters();
   const rows = getFilteredEnrollments(year, school);
-  const schoolsToShow = school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school);
-  const treeData = {
-    name: "Zewail City (UST)",
-    children: schoolsToShow.map(s => {
-      const schoolColor = am5.color(SCHOOL_COLORS[s.code]);
-      return {
-        name: s.code,
-        fill: schoolColor,
-        children: rows.filter(r => r.school_code === s.code).map(r => ({
-          name: r.program_code,
-          value: r.total_students,
-          fill: am5.Color.lighten(schoolColor, 0.25)
-        }))
-      };
-    })
-  };
+  const sorted = [...rows].sort((a, b) => b.employment_rate - a.employment_rate);
+  const lo = sorted.length ? Math.floor(Math.min(...sorted.map(r => r.employment_rate)) - 5) : 0;
 
-  const root = getCleanRoot("chartHierarchy");
-  const container = root.container.children.push(am5.Container.new(root, { width: am5.percent(100), height: am5.percent(100), layout: root.verticalLayout }));
-  const series = container.children.push(am5hierarchy.Sunburst.new(root, { singleBranchOnly: true, downDepth: 2, initialDepth: 2, valueField: "value", categoryField: "name", childDataField: "children" }));
-  series.labels.template.setAll({ fontSize: 10, oversizedBehavior: "hide" });
-  // apply per-node fill from data (school color + lightened programs)
-  series.slices.template.adapters.add("fill", (fill, target) => {
-    const dc = target.dataItem && target.dataItem.dataContext;
-    return dc && dc.fill ? dc.fill : fill;
-  });
-  container.children.unshift(am5hierarchy.BreadcrumbBar.new(root, { series }));
-  series.data.setAll([treeData]);
-  series.set("selectedDataItem", series.dataItems[0]);
-  series.appear(600, 100);
+  const root = getCleanRoot("chartHierarchy"); // same div id, no HTML change needed
+  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
+  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "program_code", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 }) }));
+  yAxis.data.setAll(sorted);
+  axisTitle(root, yAxis, "Program", true);
+  const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, { min: lo, max: 100, strictMinMax: true, numberFormat: "#'%'", renderer: am5xy.AxisRendererX.new(root, {}) }));
+  axisTitle(root, xAxis, `90-day employment rate (axis starts at ${lo}%)`, false);
+
+  const series = chart.series.push(am5xy.ColumnSeries.new(root, { xAxis, yAxis, valueXField: "employment_rate", categoryYField: "program_code" }));
+  series.columns.template.setAll({ height: am5.percent(70), tooltipText: "{program_name}: [bold]{valueX}%[/] employed within 90 days" });
+  const byCode = (c, t) => { const d = t.dataItem && t.dataItem.dataContext; return d && SCHOOL_COLORS[d.school_code] ? am5.color(SCHOOL_COLORS[d.school_code]) : c; };
+  series.columns.template.adapters.add("fill", byCode);
+  series.columns.template.adapters.add("stroke", byCode);
+  series.data.setAll(sorted);
+  chart.appear(600, 100);
 }
 
 /* ---------- Master refresh ---------- */
@@ -455,7 +443,7 @@ function renderAllCharts() {
   renderLineChart();
   renderHeatmapChart();
   renderStandingChart();
-  renderHierarchyChart();
+  renderEmploymentChart();
 }
 
 /* ---------- Filters ---------- */
@@ -529,13 +517,13 @@ function buildControls() {
 
   const c2 = document.getElementById("ctrl2");
   c2.innerHTML = "";
-  addPill(c2, "radio", "donutMetric", "students", "Headcount", true, renderDonutChart);
-  addPill(c2, "radio", "donutMetric", "revenue", "Revenue (M EGP)", false, renderDonutChart);
+  addPill(c2, "radio", "donutMetric", "revenue", "Revenue (M EGP)", true, renderDonutChart);
   const c3 = document.getElementById("ctrl3");
   c3.innerHTML = "";
   DB.Schools.forEach(s => addPill(c3, "checkbox", null, s.code, s.code, true, renderLineChart));
   addPill(c3, "radio", "lineMetric", "students", "Headcount", true, renderLineChart);
   addPill(c3, "radio", "lineMetric", "gpa", "Avg GPA", false, renderLineChart);
+
 
 }
 
