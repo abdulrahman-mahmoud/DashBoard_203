@@ -27,7 +27,10 @@
           </span>
         </div>
       </div>
-      <div class="record-badge" id="recordCount">0 records</div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <button class="btn-primary" id="viewDbBtn">View data tables</button>
+        <div class="record-badge" id="recordCount">0 records</div>
+      </div>
     </div>
 
     <!-- Filter bar -->
@@ -41,7 +44,7 @@
 
     <!-- Charts grid -->
     <div class="charts-grid">
-      <div class="chart-card span-2 row-span-2" id="card3">
+      <div class="chart-card span-2 row-span-2" id="card1">
         <div class="chart-title">1. Multi-Year Growth &amp; GPA Trajectory (2021–2026)</div>
         <div class="card-controls" id="ctrl3"></div>
         <div id="chartLine" class="chart-canvas tall2"></div>
@@ -51,20 +54,20 @@
         <div class="card-controls" id="ctrl2"></div>
         <div id="chartDonut" class="chart-canvas"></div>
       </div>
-      <div class="chart-card span-1" id="card1">
+      <div class="chart-card span-1" id="card3">
         <div class="chart-title">3. Enrollment by School &amp; Scholarship Tier</div>
         <div class="card-controls" id="ctrl1"></div>
         <div id="chartColumn" class="chart-canvas"></div>
       </div>
-      <div class="chart-card span-1" id="card5">
+      <div class="chart-card span-1" id="card4">
         <div class="chart-title">4. Course Pass Rate Heatmap (School × Semester)</div>
         <div id="chartHeatmap" class="chart-canvas"></div>
       </div>
-      <div class="chart-card span-1 tall" id="card8">
+      <div class="chart-card span-1 tall" id="card5">
         <div class="chart-title">5. University → Schools → Programs Drill-Down</div>
         <div id="chartHierarchy" class="chart-canvas tall"></div>
       </div>
-      <div class="chart-card span-1 tall" id="card7">
+      <div class="chart-card span-1 tall" id="card6">
         <div class="chart-title">6. Academic Standing Breakdown by Program</div>
         <div id="chartStanding" class="chart-canvas tall"></div>
       </div>

@@ -287,7 +287,7 @@ function renderLineChart() {
       })
     }));
     series.strokes.template.setAll({ strokeWidth: 3 });
-    series.fills.template.setAll({ visible: true, fillOpacity: 0.1 }); // area fill
+    series.fills.template.setAll({ visible: perProgram, fillOpacity: 0.08 }); // area fill only in per-program view
     series.bullets.push(() => am5.Bullet.new(root, {
       sprite: am5.Circle.new(root, { radius: 4.5, fill: am5.color(color), stroke: am5.color("#ffffff"), strokeWidth: 2 })
     }));
@@ -381,6 +381,7 @@ function renderStandingChart() {
     (b.probation_count / (b.total_students || 1)) - (a.probation_count / (a.total_students || 1)));
   const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "program_code", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 }) }));
   yAxis.data.setAll(sorted);
+  axisTitle(root, yAxis, "Program", true);
   const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, { min: 0, max: 100, strictMinMax: true, calculateTotals: true, numberFormat: "#'%'", renderer: am5xy.AxisRendererX.new(root, {}) }));
   axisTitle(root, xAxis, "Share of students", false);
 
@@ -432,6 +433,11 @@ function renderHierarchyChart() {
   const container = root.container.children.push(am5.Container.new(root, { width: am5.percent(100), height: am5.percent(100), layout: root.verticalLayout }));
   const series = container.children.push(am5hierarchy.Sunburst.new(root, { singleBranchOnly: true, downDepth: 2, initialDepth: 2, valueField: "value", categoryField: "name", childDataField: "children" }));
   series.labels.template.setAll({ fontSize: 10, oversizedBehavior: "hide" });
+  // apply per-node fill from data (school color + lightened programs)
+  series.slices.template.adapters.add("fill", (fill, target) => {
+    const dc = target.dataItem && target.dataItem.dataContext;
+    return dc && dc.fill ? dc.fill : fill;
+  });
   container.children.unshift(am5hierarchy.BreadcrumbBar.new(root, { series }));
   series.data.setAll([treeData]);
   series.set("selectedDataItem", series.dataItems[0]);
@@ -633,13 +639,7 @@ async function start() {
   });
 
   // "View data tables" button, added to the header row
-  const viewBtn = document.createElement("button");
-  viewBtn.className = "btn-primary";
-  viewBtn.textContent = "View data tables";
-  viewBtn.style.fontSize = "0.8rem";
-  viewBtn.style.padding = "0.4rem 0.8rem";
-  viewBtn.addEventListener("click", openDbModal);
-  document.querySelector(".header-row").appendChild(viewBtn);
+  document.getElementById("viewDbBtn").addEventListener("click", openDbModal);
 
   document.getElementById("closeDbModalBtn").addEventListener("click", () => {
     document.getElementById("dbModal").classList.remove("open");
