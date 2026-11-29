@@ -303,6 +303,9 @@ function renderLineChart() {
   });
 
   chart.set("cursor", am5xy.XYCursor.new(root, { behavior: "none" }));
+  // legend for chart 1 (school colors; per-program view uses program tints)
+  const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 4 }));
+  legend.data.setAll(chart.series.values);
   chart.appear(600, 100);
 }
 
