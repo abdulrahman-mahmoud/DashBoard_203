@@ -226,19 +226,40 @@ function renderDonutChart() {
 function renderLineChart() {
   const metric = (document.querySelector('input[name="lineMetric"]:checked') || { value: "students" }).value;
   const checkedSchools = Array.from(document.querySelectorAll(".lineSchoolCb:checked")).map(cb => cb.value);
+  const { school } = getActiveFilters();
+  const perProgram = school !== "ALL"; // school selected -> break down into its programs
+
+  let seriesKeys;
+  if (perProgram) {
+    const progs = DB.Programs.filter(p => p.school_code === school).map(p => p.code);
+    seriesKeys = progs;
+  } else {
+    seriesKeys = DB.Schools.filter(s => checkedSchools.includes(s.code)).map(s => s.code);
+  }
 
   const data = YEARS.map(yr => {
     const entry = { year: String(yr) };
-    DB.Schools.forEach(s => {
-      const sRows = DB.Enrollments.filter(r => r.year === yr && r.school_code === s.code);
-      const total = sRows.reduce((a, b) => a + b.total_students, 0);
-      if (metric === "students") {
-        entry[s.code] = total;
-      } else {
-        const wGpa = sRows.reduce((a, b) => a + (b.avg_gpa * b.total_students), 0) / (total || 1);
-        entry[s.code] = Number(wGpa.toFixed(2));
-      }
-    });
+    if (perProgram) {
+      DB.Programs.filter(p => p.school_code === school).forEach(p => {
+        const row = DB.Enrollments.find(r => r.year === yr && r.program_code === p.code);
+        if (metric === "students") {
+          entry[p.code] = row ? row.total_students : 0;
+        } else {
+          entry[p.code] = row ? row.avg_gpa : null;
+        }
+      });
+    } else {
+      DB.Schools.forEach(s => {
+        const sRows = DB.Enrollments.filter(r => r.year === yr && r.school_code === s.code);
+        const total = sRows.reduce((a, b) => a + b.total_students, 0);
+        if (metric === "students") {
+          entry[s.code] = total;
+        } else {
+          const wGpa = sRows.reduce((a, b) => a + (b.avg_gpa * b.total_students), 0) / (total || 1);
+          entry[s.code] = Number(wGpa.toFixed(2));
+        }
+      });
+    }
     return entry;
   });
 
@@ -254,10 +275,12 @@ function renderLineChart() {
   }));
   axisTitle(root, yAxis, metric === "gpa" ? "Avg GPA" : "Students", true);
 
-  DB.Schools.filter(s => checkedSchools.includes(s.code)).forEach(s => {
+  const PROGRAM_COLORS = ["#1e3a8a", "#5b7ab8", "#8fa8d0", "#c2d0e8", "#3B5998", "#a8bcd8"];
+  seriesKeys.forEach((key, idx) => {
+    const color = perProgram ? PROGRAM_COLORS[idx % PROGRAM_COLORS.length] : SCHOOL_COLORS[key];
     const series = chart.series.push(am5xy.LineSeries.new(root, {
-      name: s.code, xAxis, yAxis, valueYField: s.code, categoryXField: "year",
-      stroke: am5.color(SCHOOL_COLORS[s.code]), fill: am5.color(SCHOOL_COLORS[s.code]),
+      name: key, xAxis, yAxis, valueYField: key, categoryXField: "year",
+      stroke: am5.color(color), fill: am5.color(color),
       tooltip: am5.Tooltip.new(root, {
         labelText: metric === "students"
           ? "{name} ({categoryX}): [bold]{valueY}[/] students"
@@ -267,7 +290,7 @@ function renderLineChart() {
     series.strokes.template.setAll({ strokeWidth: 3 });
     series.fills.template.setAll({ visible: true, fillOpacity: 0.1 });
     series.bullets.push(() => am5.Bullet.new(root, {
-      sprite: am5.Circle.new(root, { radius: 4.5, fill: am5.color(SCHOOL_COLORS[s.code]), stroke: am5.color("#ffffff"), strokeWidth: 2 })
+      sprite: am5.Circle.new(root, { radius: 4.5, fill: am5.color(color), stroke: am5.color("#ffffff"), strokeWidth: 2 })
     }));
     series.data.setAll(data);
     series.appear(600);
