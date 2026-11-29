@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Blaban Sales Dashboard</title>
+  <title>Zewail City Institutional Analytics</title>
   <link rel="stylesheet" href="styles.css">
 
   <!-- amCharts 5 -->
   <script src="https://cdn.amcharts.com/lib/5/index.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/xy.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/percent.js"></script>
-  <script src="https://cdn.amcharts.com/lib/5/radar.js"></script>
+
+  <script src="https://cdn.amcharts.com/lib/5/hierarchy.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/themes/Animated.js"></script>
 </head>
 <body>
@@ -18,9 +19,9 @@
     <!-- Header -->
     <div class="header-row">
       <div class="header-left">
-        <div class="tag" id="categoryTag">ANALYTICS</div>
+        <div class="tag" id="categoryTag">INSTITUTIONAL ANALYTICS</div>
         <div class="title-line">
-          <h1 id="dashboardTitle">Blaban Sales Dashboard</h1>
+          <h1 id="dashboardTitle">Zewail City Institutional Analytics</h1>
           <span class="info-badge" id="infoBadge">(i)
             <span class="info-tooltip" id="infoTooltip"></span>
           </span>
@@ -40,46 +41,59 @@
 
     <!-- Charts grid -->
     <div class="charts-grid">
-      <div class="chart-col">
-        <div class="chart-card">
-          <div class="chart-title" id="titleTrend"></div>
-          <div id="chartTrend" class="chart-canvas"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-title" id="titleDist"></div>
-          <div id="chartDist" class="chart-canvas"></div>
-        </div>
+      <div class="chart-card span-2 row-span-2" id="card3">
+        <div class="chart-title">1. Multi-Year Growth &amp; GPA Trajectory (2021–2026)</div>
+        <div class="card-controls" id="ctrl3"></div>
+        <div id="chartLine" class="chart-canvas tall2"></div>
       </div>
-      <div class="chart-col">
-        <div class="chart-card">
-          <div class="chart-title" id="titleGauge"></div>
-          <div class="gauge-wrap">
-            <div id="chartGauge" class="gauge-canvas"></div>
-            <div class="gauge-readout">
-              <div class="gauge-value" id="gaugeValue">—</div>
-              <div class="gauge-label" id="gaugeLabel"></div>
-            </div>
-          </div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-title" id="titleRanked"></div>
-          <div id="chartRanked" class="chart-canvas"></div>
-        </div>
+      <div class="chart-card span-1" id="card2">
+        <div class="chart-title">2. University Share by School</div>
+        <div class="card-controls" id="ctrl2"></div>
+        <div id="chartDonut" class="chart-canvas"></div>
       </div>
-      <div class="chart-col">
-        <div class="chart-card">
-          <div class="chart-title" id="titleRadar"></div>
-          <div id="chartRadar" class="chart-canvas"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-title" id="titleCumulative"></div>
-          <div id="chartCumulative" class="chart-canvas"></div>
-        </div>
+      <div class="chart-card span-1" id="card1">
+        <div class="chart-title">3. Enrollment by School &amp; Scholarship Tier</div>
+        <div class="card-controls" id="ctrl1"></div>
+        <div id="chartColumn" class="chart-canvas"></div>
+      </div>
+      <div class="chart-card span-1" id="card5">
+        <div class="chart-title">4. Course Pass Rate Heatmap (School × Semester)</div>
+        <div id="chartHeatmap" class="chart-canvas"></div>
+      </div>
+      <div class="chart-card span-1 tall" id="card8">
+        <div class="chart-title">5. University → Schools → Programs Drill-Down</div>
+        <div id="chartHierarchy" class="chart-canvas tall"></div>
+      </div>
+      <div class="chart-card span-1 tall" id="card7">
+        <div class="chart-title">6. Academic Standing Breakdown by Program</div>
+        <div id="chartStanding" class="chart-canvas tall"></div>
       </div>
     </div>
 
     <div class="footer" id="footerText"></div>
   </div>
+
+  <!-- Data modal -->
+  <div class="modal-overlay" id="dbModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Normalized SQLite Database Tables</h3>
+        <button class="close-btn" id="closeDbModalBtn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-tabs">
+        <div class="tab-buttons">
+          <button class="tab-btn active" data-table="Schools">Schools (4)</button>
+          <button class="tab-btn" data-table="Programs">Programs (14)</button>
+          <button class="tab-btn" data-table="Enrollments">Enrollments (84)</button>
+          <button class="tab-btn" data-table="Course_Metrics">Course_Metrics (72)</button>
+        </div>
+        <button class="btn-primary" id="exportCsvBtn">Export Active Table (CSV)</button>
+      </div>
+      <div class="modal-body" id="dbTableContainer"></div>
+    </div>
+  </div>
+
+  <div id="errorBox" class="error-box" style="display:none;"></div>
 
   <script src="dashboard.js"></script>
 </body>

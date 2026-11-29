@@ -1,0 +1,15 @@
+program_id,code,name,school_code,base_students,growth,tuition_k,base_emp,base_gpa
+101,DSAI,Data Science & AI,CSAI,195,0.14,175,96.5,3.42
+102,CS,Computer Science,CSAI,210,0.11,170,95.0,3.35
+103,SWD,Software Development,CSAI,145,0.12,165,94.2,3.31
+104,IT,Information Technology,CSAI,115,0.08,155,91.5,3.22
+201,CIE,Communications & Info Eng,ENG,170,0.06,185,93.0,3.28
+202,NANENG,Nanotechnology Engineering,ENG,120,0.05,195,90.5,3.36
+203,ENV,Environmental Engineering,ENG,95,0.07,168,87.0,3.18
+204,REE,Renewable Energy Engineering,ENG,130,0.09,180,92.0,3.26
+205,SPC,Aerospace Engineering,ENG,105,0.08,190,89.2,3.3
+301,BMS,Biomedical Sciences,SCI,165,0.06,172,88.5,3.45
+302,PEU,Physics of Earth & Universe,SCI,85,0.04,160,84.5,3.41
+303,MAT,Materials Science,SCI,90,0.05,165,86.0,3.33
+304,NANO,Nanoscience,SCI,110,0.05,170,87.2,3.38
+401,BUS,Business Administration,BUS,150,0.13,150,90.0,3.29

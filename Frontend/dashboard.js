@@ -1,451 +1,589 @@
-  /* =========================================================================
-     DASHBOARD_CONFIG — edit everything project-specific here.
-     ========================================================================= */
-  const DASHBOARD_CONFIG = {
-    title: "Blaban Sales Dashboard",
-    categoryTag: "SALES",
-    infoNote: "Filters recompute every chart, KPI, and the summary sentence instantly. All figures reflect the currently filtered rows.",
-    footer: "",
+/* =========================================================================
+   Zewail City Institutional Analytics — dashboard
+   Data is loaded from the Flask API at startup (4 tables). No hardcoded data.
+   ========================================================================= */
 
-    // ---------- Data (loaded from SQLite via Flask) ----------
-    data: [],
+const DB = { Schools: [], Programs: [], Enrollments: [], Course_Metrics: [] };
+let YEARS = []; // academic years, filled from the loaded data
 
-    // ---------- Filters ----------
-    filters: [
-      { key: "Region", label: "Region", allLabel: "All Regions" },
-      { key: "Category", label: "Category", allLabel: "All Categories" }
-    ],
+// One color per school, used by every chart that shows schools
+const SCHOOL_COLORS = {
+  CSAI: "#3B5998",
+  ENG: "#4B7F6B",
+  SCI: "#D99B26",
+  BUS: "#6B7280"
+};
+const MUTED = "#6B7280";      // axis titles and secondary text
+const GOOD = "#4B7F6B";       // positive KPI delta
+const RISK = "#dc2626";       // negative KPI delta, academic probation
+const HEAT_MIN = "#E5E7EB";   // heatmap low end
+const HEAT_MAX = "#3B5998";   // heatmap high end
+const PROGRAM_TINTS = ["#1e3a8a", "#3B5998", "#5b7ab8", "#8fa8d0", "#c2d0e8"]; // blue ramp for program slices
 
-    // ---------- Executive summary generator ----------
-    summary: (rows) => {
-      if (!rows.length) return "No records match the selected filters.";
-      const totalSales = rows.reduce((a, b) => a + (Number(b.Total_Sales) || 0), 0);
-      const avgRating = rows.reduce((a, b) => a + (Number(b.Store_Rating) || 0), 0) / rows.length;
-      const byCat = {};
-      rows.forEach(r => { byCat[r.Category] = (byCat[r.Category] || 0) + (Number(r.Total_Sales) || 0); });
-      const sorted = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-      const topCat = sorted.length ? sorted[0][0] : "—";
-      return "Across " + rows.length + " records, total sales are " + formatValue(totalSales, "currency", { compact: true, prefix: "$" }) +
-        " with an average store rating of " + avgRating.toFixed(2) + ". " + topCat + " leads sales.";
-    },
+// KPI cards: one definition drives the card markup and the delta updates
+const KPI_DEFS = [
+  { label: "Total Enrolled Students", id: "kpiStudents", delta: "kpiStudentsDelta", key: "totalStudents", sub: true },
+  { label: "Weighted Average GPA",    id: "kpiGpa",      delta: "kpiGpaDelta",      key: "weightedGpa" },
+  { label: "90-Day Employment Rate",  id: "kpiEmp",      delta: "kpiEmpDelta",      key: "weightedEmp" },
+  { label: "Net Tuition Revenue",     id: "kpiRevenue",  delta: "kpiRevenueDelta",  key: "totalRev" },
+  { label: "Scholarship Coverage",    id: "kpiScholar",  delta: "kpiScholarDelta",  key: "aidPct" }
+];
 
-    // ---------- KPIs ----------
-    kpis: [
-      { label: "Total Sales", format: "currency", compact: true, prefix: "$", value: (rows) => rows.reduce((a, b) => a + (Number(b.Total_Sales) || 0), 0) },
-      { label: "Avg Store Rating", format: "decimal", decimals: 2, value: (rows) => rows.reduce((a, b) => a + (Number(b.Store_Rating) || 0), 0) / (rows.length || 1) },
-      { label: "Avg Delivery Time", format: "number", value: (rows) => rows.reduce((a, b) => a + (Number(b.Delivery_Time_Min) || 0), 0) / (rows.length || 1) },
-      { label: "Total Quantity", format: "number", value: (rows) => rows.reduce((a, b) => a + (Number(b.Quantity) || 0), 0) }
-    ],
+/* ---------- Helpers ---------- */
 
-    // ---------- Chart mappings ----------
-    charts: {
-      trend: { title: "Sales by Hour of Day", periodField: "Hour_of_Day", valueField: "Total_Sales", aggregate: "sum", format: "compact" },
-      distribution: { title: "Sales Distribution by Category", categoryField: "Category", valueField: "Total_Sales" },
-      gauge: { title: "Store Rating", label: "Avg Rating vs 5", format: "decimal", decimals: 2, max: 5, value: (rows) => rows.reduce((a, b) => a + (Number(b.Store_Rating) || 0), 0) / (rows.length || 1) },
-      ranked: { title: "Top Regions by Sales", categoryField: "Region", valueField: "Total_Sales", aggregate: "sum", format: "compact" },
-      radar: { title: "Performance Radar", entityField: "Category", dimensions: [ { field: "Store_Rating", label: "Rating" }, { field: "Unit_Price", label: "Price" }, { field: "Quantity", label: "Qty" }, { field: "Discount_Rate", label: "Discount" } ], aggregate: "avg", max: 100 },
-      cumulative: { title: "Pareto: Sales by Category", categoryField: "Category", valueField: "Total_Sales", aggregate: "sum", format: "compact" }
-    }
+// Current values of the Academic Year and School filters
+function getActiveFilters() {
+  return {
+    year: Number(document.getElementById("yearFilter").value),
+    school: document.getElementById("schoolFilter").value
+  };
+}
+
+// Enrollment rows for one year, optionally for a single school
+function getFilteredEnrollments(year, school) {
+  return DB.Enrollments.filter(r =>
+    r.year === year && (school === "ALL" || r.school_code === school)
+  );
+}
+
+// Adds a muted axis title; vertical titles go on the left axis
+function axisTitle(root, axis, text, vertical) {
+  if (vertical) {
+    axis.children.unshift(am5.Label.new(root, { text, rotation: -90, y: am5.p50, centerX: am5.p50, fill: am5.color(MUTED), fontSize: 11 }));
+  } else {
+    axis.children.push(am5.Label.new(root, { text, x: am5.p50, centerX: am5.p50, paddingTop: 8, fill: am5.color(MUTED), fontSize: 11 }));
+  }
+}
+
+/* ---------- KPIs ---------- */
+
+// KPI values for one year and school selection
+function computeKPIs(year, school) {
+  const rows = getFilteredEnrollments(year, school);
+  const totalStudents = rows.reduce((s, r) => s + r.total_students, 0);
+  const weightedGpa = totalStudents ? rows.reduce((s, r) => s + (r.avg_gpa * r.total_students), 0) / totalStudents : 0;
+  const weightedEmp = totalStudents ? rows.reduce((s, r) => s + (r.employment_rate * r.total_students), 0) / totalStudents : 0;
+  const totalRev = rows.reduce((s, r) => s + r.net_revenue_m_egp, 0);
+  const totalAid = rows.reduce((s, r) => s + r.full_scholarship + r.partial_scholarship, 0);
+  const aidPct = totalStudents ? (totalAid / totalStudents) * 100 : 0;
+  return { totalStudents, weightedGpa, weightedEmp, totalRev, aidPct };
+}
+
+// Writes the KPI values and their "vs previous year" deltas
+function updateKPIs() {
+  const { year, school } = getActiveFilters();
+  const k = computeKPIs(year, school);
+  const programCount = getFilteredEnrollments(year, school).length;
+  const set = (id, text) => { document.getElementById(id).textContent = text; };
+
+  set("kpiStudents", k.totalStudents.toLocaleString());
+  set("kpiStudentsSub", `${programCount} active programs in ${year}`);
+  set("kpiGpa", k.weightedGpa.toFixed(2));
+  set("kpiEmp", `${k.weightedEmp.toFixed(1)}%`);
+  set("kpiRevenue", `${k.totalRev.toFixed(1)}M`);
+  set("kpiScholar", `${k.aidPct.toFixed(1)}%`);
+  updateKpiDeltas(year, school, k);
+}
+
+// Percent change under each KPI; hidden when there is no previous year in the data
+function updateKpiDeltas(year, school, cur) {
+  const prev = YEARS.includes(year - 1) ? computeKPIs(year - 1, school) : null;
+  KPI_DEFS.forEach(k => {
+    const el = document.getElementById(k.delta);
+    if (!prev) { el.textContent = ""; return; }
+    const d = pctDelta(cur[k.key], prev[k.key]);
+    el.textContent = `${d >= 0 ? "+" : ""}${d.toFixed(1)}% vs ${year - 1}`;
+    el.style.color = d >= 0 ? GOOD : RISK;
+  });
+}
+
+function pctDelta(cur, prev) {
+  if (!prev) return 0;
+  return ((cur - prev) / prev) * 100;
+}
+
+/* ---------- Summary ---------- */
+
+// One-sentence summary under the filters
+function updateSummary() {
+  const { year, school } = getActiveFilters();
+  const rows = getFilteredEnrollments(year, school);
+  const totalStudents = rows.reduce((s, r) => s + r.total_students, 0);
+  const bySchool = {};
+  rows.forEach(r => { bySchool[r.school_code] = (bySchool[r.school_code] || 0) + r.total_students; });
+  const sorted = Object.entries(bySchool).sort((a, b) => b[1] - a[1]);
+  const largest = sorted.length ? sorted[0][0] : "—";
+  const largestShare = sorted.length && totalStudents ? (sorted[0][1] / totalStudents * 100).toFixed(1) : "0.0";
+  document.getElementById("summary").textContent =
+    `In ${year}, ${totalStudents.toLocaleString()} students are enrolled across ${rows.length} programs` +
+    (school === "ALL" ? `; ${largest} is the largest school at ${largestShare}% of headcount.` : ".");
+}
+
+/* ---------- amCharts root manager ---------- */
+const chartRoots = {};
+
+// Disposes the previous chart in a div (avoids leaks) and returns a fresh root
+function getCleanRoot(divId) {
+  if (chartRoots[divId]) chartRoots[divId].dispose();
+  const root = am5.Root.new(divId);
+  root.setThemes([am5themes_Animated.new(root)]);
+  chartRoots[divId] = root;
+  return root;
+}
+
+/* ---------- CHART 1: Column ---------- */
+function renderColumnChart() {
+  const { year, school } = getActiveFilters();
+  const mode = (document.querySelector('input[name="colMode"]:checked') || { value: "clustered" }).value;
+  const isStacked = mode === "stacked";
+  const rows = getFilteredEnrollments(year, school);
+  const schoolsToShow = school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school);
+  const data = schoolsToShow.map(s => {
+    const sRows = rows.filter(r => r.school_code === s.code);
+    return {
+      school: s.code,
+      full: sRows.reduce((a, b) => a + b.full_scholarship, 0),
+      partial: sRows.reduce((a, b) => a + b.partial_scholarship, 0),
+      self: sRows.reduce((a, b) => a + b.self_funded, 0)
+    };
+  });
+
+  const root = getCleanRoot("chartColumn");
+  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
+  const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "school", renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }) }));
+  xAxis.data.setAll(data);
+  axisTitle(root, xAxis, "School", false);
+  const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, { min: 0, renderer: am5xy.AxisRendererY.new(root, {}) }));
+  axisTitle(root, yAxis, "Students", true);
+
+  function makeSeries(name, field, colorHex) {
+    const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+      name, xAxis, yAxis, valueYField: field, categoryXField: "school",
+      stacked: isStacked, fill: am5.color(colorHex), stroke: am5.color(colorHex)
+    }));
+    series.columns.template.setAll({
+      tooltipText: "{name} ({categoryX}): [bold]{valueY}[/] students",
+      cornerRadiusTL: isStacked ? 0 : 4, cornerRadiusTR: isStacked ? 0 : 4,
+      width: am5.percent(72)
+    });
+    series.data.setAll(data);
+    series.appear(600);
+  }
+  // Tint ramp of the primary blue: full = dark, partial = mid, self-funded = light
+  makeSeries("Full Scholarship", "full", "#1e3a8a");
+  makeSeries("Partial Scholarship", "partial", "#3B5998");
+  makeSeries("Self-Funded", "self", "#9db4d8");
+
+  const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 8 }));
+  legend.data.setAll(chart.series.values);
+  chart.appear(600, 100);
+}
+
+/* ---------- CHART 2: Donut ---------- */
+function renderDonutChart() {
+  const { year, school } = getActiveFilters();
+  const metric = (document.querySelector('input[name="donutMetric"]:checked') || { value: "revenue" }).value;
+  const rows = getFilteredEnrollments(year, school);
+
+  // All schools: one slice per school. One school: one slice per program.
+  let data = [];
+  if (school === "ALL") {
+    data = DB.Schools.map(s => {
+      const sRows = rows.filter(r => r.school_code === s.code);
+      const val = metric === "students"
+        ? sRows.reduce((a, b) => a + b.total_students, 0)
+        : Number(sRows.reduce((a, b) => a + b.net_revenue_m_egp, 0).toFixed(2));
+      return { label: s.code, value: val, color: SCHOOL_COLORS[s.code] };
+    });
+  } else {
+    data = rows.map((r, idx) => ({
+      label: r.program_code,
+      value: metric === "students" ? r.total_students : r.net_revenue_m_egp,
+      color: PROGRAM_TINTS[idx % PROGRAM_TINTS.length]
+    }));
+  }
+
+  const root = getCleanRoot("chartDonut");
+  const chart = root.container.children.push(am5percent.PieChart.new(root, { layout: root.verticalLayout, innerRadius: am5.percent(55) }));
+  const series = chart.series.push(am5percent.PieSeries.new(root, { valueField: "value", categoryField: "label" }));
+  series.set("colors", am5.ColorSet.new(root, { colors: data.map(d => am5.color(d.color)) }));
+  series.slices.template.setAll({
+    stroke: am5.color("#ffffff"), strokeWidth: 2,
+    tooltipText: metric === "students"
+      ? "{category}: [bold]{value}[/] students ({valuePercentTotal.formatNumber('0.0')}%)"
+      : "{category}: [bold]{value}M EGP[/] ({valuePercentTotal.formatNumber('0.0')}%)"
+  });
+  series.labels.template.set("visible", false); // the legend already shows the percentages
+  series.data.setAll(data);
+
+  const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 10 }));
+  legend.valueLabels.template.set("text", "{valuePercentTotal.formatNumber('0.0')}%");
+  legend.data.setAll(series.dataItems);
+  series.appear(600, 100);
+}
+
+/* ---------- CHART 3: Line ---------- */
+function renderLineChart() {
+  const metric = (document.querySelector('input[name="lineMetric"]:checked') || { value: "students" }).value;
+  const checkedSchools = Array.from(document.querySelectorAll(".lineSchoolCb:checked")).map(cb => cb.value);
+
+  const data = YEARS.map(yr => {
+    const entry = { year: String(yr) };
+    DB.Schools.forEach(s => {
+      const sRows = DB.Enrollments.filter(r => r.year === yr && r.school_code === s.code);
+      const total = sRows.reduce((a, b) => a + b.total_students, 0);
+      if (metric === "students") {
+        entry[s.code] = total;
+      } else {
+        const wGpa = sRows.reduce((a, b) => a + (b.avg_gpa * b.total_students), 0) / (total || 1);
+        entry[s.code] = Number(wGpa.toFixed(2));
+      }
+    });
+    return entry;
+  });
+
+  const root = getCleanRoot("chartLine");
+  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
+  const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "year", renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }) }));
+  xAxis.data.setAll(data);
+  axisTitle(root, xAxis, "Academic Year", false);
+  const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
+    min: metric === "gpa" ? 3.0 : 0,
+    max: metric === "gpa" ? 3.8 : undefined,
+    renderer: am5xy.AxisRendererY.new(root, {})
+  }));
+  axisTitle(root, yAxis, metric === "gpa" ? "Avg GPA" : "Students", true);
+
+  DB.Schools.filter(s => checkedSchools.includes(s.code)).forEach(s => {
+    const series = chart.series.push(am5xy.LineSeries.new(root, {
+      name: s.code, xAxis, yAxis, valueYField: s.code, categoryXField: "year",
+      stroke: am5.color(SCHOOL_COLORS[s.code]), fill: am5.color(SCHOOL_COLORS[s.code]),
+      tooltip: am5.Tooltip.new(root, {
+        labelText: metric === "students"
+          ? "{name} ({categoryX}): [bold]{valueY}[/] students"
+          : "{name} ({categoryX}): [bold]{valueY}[/] Avg GPA"
+      })
+    }));
+    series.strokes.template.setAll({ strokeWidth: 3 });
+    series.fills.template.setAll({ visible: true, fillOpacity: 0.1 });
+    series.bullets.push(() => am5.Bullet.new(root, {
+      sprite: am5.Circle.new(root, { radius: 4.5, fill: am5.color(SCHOOL_COLORS[s.code]), stroke: am5.color("#ffffff"), strokeWidth: 2 })
+    }));
+    series.data.setAll(data);
+    series.appear(600);
+  });
+
+  chart.set("cursor", am5xy.XYCursor.new(root, { behavior: "none" }));
+  const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 4 }));
+  legend.data.setAll(chart.series.values);
+  chart.appear(600, 100);
+}
+
+/* ---------- CHART 5: Heatmap ---------- */
+function renderHeatmapChart() {
+  const { year, school } = getActiveFilters();
+  const filtered = DB.Course_Metrics.filter(m =>
+    m.year === year && (school === "ALL" || m.school_code === school)
+  );
+
+  const root = getCleanRoot("chartHeatmap");
+  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
+  const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "semester", renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }) }));
+  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "school_code", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 20 }) }));
+
+  const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+    calculateAggregates: true, stroke: am5.color("#ffffff"), clustered: false,
+    xAxis, yAxis, categoryXField: "semester", categoryYField: "school_code", valueField: "pass_rate"
+  }));
+  series.columns.template.setAll({
+    tooltipText: "{categoryY} ({categoryX} " + year + "): [bold]{value}%[/] Pass Rate",
+    strokeOpacity: 1, strokeWidth: 2, width: am5.percent(100), height: am5.percent(100),
+    cornerRadiusTL: 6, cornerRadiusTR: 6, cornerRadiusBL: 6, cornerRadiusBR: 6
+  });
+  series.set("heatRules", [{
+    target: series.columns.template,
+    min: am5.color(HEAT_MIN),
+    max: am5.color(HEAT_MAX),
+    dataField: "value", key: "fill"
+  }]);
+  series.bullets.push(() => am5.Bullet.new(root, {
+    sprite: am5.Label.new(root, {
+      text: "{value}%", centerX: am5.p50, centerY: am5.p50, populateText: true,
+      fontWeight: "700", fontSize: 12, fill: am5.color("#1F2933")
+    })
+  }));
+
+  xAxis.data.setAll([{ semester: "Fall" }, { semester: "Spring" }, { semester: "Summer" }]);
+  const yCats = (school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school))
+    .map(s => ({ school_code: s.code }));
+  yAxis.data.setAll(yCats);
+  series.data.setAll(filtered);
+
+  const heatLegend = chart.children.push(am5.HeatLegend.new(root, {
+    orientation: "horizontal",
+    startColor: am5.color(HEAT_MIN), endColor: am5.color(HEAT_MAX),
+    startText: "72% (Risk)", endText: "98% (Strong)", stepCount: 5, marginTop: 12
+  }));
+  heatLegend.startLabel.setAll({ fontSize: 11, fill: am5.color(MUTED) });
+  heatLegend.endLabel.setAll({ fontSize: 11, fill: am5.color(MUTED) });
+  chart.appear(600, 100);
+}
+
+/* ---------- CHART 7: Standing ---------- */
+function renderStandingChart() {
+  const { year, school } = getActiveFilters();
+  const rows = getFilteredEnrollments(year, school);
+
+  const root = getCleanRoot("chartStanding");
+  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
+
+  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "program_code", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 }) }));
+  yAxis.data.setAll(rows);
+  const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, { min: 0, max: 100, strictMinMax: true, calculateTotals: true, numberFormat: "#'%'", renderer: am5xy.AxisRendererX.new(root, {}) }));
+  axisTitle(root, xAxis, "Share of students", false);
+
+  function addStandingSeries(name, field, colorHex) {
+    const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+      name, stacked: true, xAxis, yAxis, valueXField: field,
+      valueXShow: "valueXTotalPercent", categoryYField: "program_code",
+      fill: am5.color(colorHex), stroke: am5.color(colorHex)
+    }));
+    series.columns.template.setAll({
+      tooltipText: "{program_name} — {name}: [bold]{valueXTotalPercent.formatNumber('0.0')}%[/] ({valueX} students)",
+      height: am5.percent(72)
+    });
+    series.data.setAll(rows);
+    series.appear(600);
+  }
+  // Blue tints for honors / good standing; red accent for probation
+  addStandingSeries("Dean's Honors", "honors_count", "#1e3a8a");
+  addStandingSeries("Good Standing", "good_standing_count", "#9db4d8");
+  addStandingSeries("Academic Probation", "probation_count", RISK);
+
+  const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 4 }));
+  legend.data.setAll(chart.series.values);
+  chart.appear(600, 100);
+}
+
+/* ---------- CHART 8: Hierarchy ---------- */
+function renderHierarchyChart() {
+  const { year, school } = getActiveFilters();
+  const rows = getFilteredEnrollments(year, school);
+  const schoolsToShow = school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school);
+  const treeData = {
+    name: "Zewail City (UST)",
+    children: schoolsToShow.map(s => ({
+      name: s.code,
+      children: rows.filter(r => r.school_code === s.code).map(r => ({ name: r.program_code, value: r.total_students }))
+    }))
   };
 
-  /* =========================================================================
-     ENGINE (generic — no project-specific code below)
-     ========================================================================= */
+  const root = getCleanRoot("chartHierarchy");
+  const container = root.container.children.push(am5.Container.new(root, { width: am5.percent(100), height: am5.percent(100), layout: root.verticalLayout }));
+  const series = container.children.push(am5hierarchy.Sunburst.new(root, { singleBranchOnly: true, downDepth: 2, initialDepth: 2, valueField: "value", categoryField: "name", childDataField: "children" }));
+  container.children.unshift(am5hierarchy.BreadcrumbBar.new(root, { series }));
+  series.data.setAll([treeData]);
+  series.set("selectedDataItem", series.dataItems[0]);
+  series.appear(600, 100);
+}
 
-  // ---------- Helpers ----------
-  function formatValue(v, format, opts) {
-    opts = opts || {};
-    switch (format) {
-      case "number": return Math.round(v).toLocaleString();
-      case "decimal": return Number(v).toFixed(opts.decimals != null ? opts.decimals : 1);
-      case "currency": {
-        const num = opts.compact ? compactNumber(v) : Number(v).toFixed(opts.decimals != null ? opts.decimals : 0);
-        return (opts.prefix || "") + num + (opts.suffix || "");
-      }
-      case "compact": return compactNumber(v);
-      case "percent": {
-        const val = opts.fraction ? v * 100 : v;
-        return val.toFixed(opts.decimals != null ? opts.decimals : 1) + "%";
-      }
-      default: return String(v);
-    }
+/* ---------- Master refresh ---------- */
+
+// Re-renders the KPIs, the summary and all 8 charts for the current filters
+function renderAllCharts() {
+  updateKPIs();
+  updateSummary();
+  renderColumnChart();
+  renderDonutChart();
+  renderLineChart();
+  renderHeatmapChart();
+  renderStandingChart();
+  renderHierarchyChart();
+}
+
+/* ---------- Filters ---------- */
+
+// Adds one labelled <select> to the filter bar; changing it re-renders everything
+function addFilter(bar, id, labelText, options, selected) {
+  const wrap = document.createElement("div");
+  wrap.className = "filter-wrap";
+  const label = document.createElement("label");
+  label.textContent = labelText;
+  label.htmlFor = id;
+  const sel = document.createElement("select");
+  sel.id = id;
+  options.forEach(([value, text]) => sel.add(new Option(text, value)));
+  sel.value = selected;
+  sel.addEventListener("change", renderAllCharts);
+  wrap.appendChild(label);
+  wrap.appendChild(sel);
+  bar.appendChild(wrap);
+}
+
+// Academic Year (newest first, newest selected) and School filters
+function buildFilters() {
+  const bar = document.getElementById("filterBar");
+  bar.innerHTML = "";
+  addFilter(bar, "yearFilter", "Academic Year", YEARS.slice().reverse().map(y => [y, y]), YEARS[YEARS.length - 1]);
+  addFilter(bar, "schoolFilter", "School", [["ALL", "All"], ...DB.Schools.map(s => [s.code, s.code])], "ALL");
+}
+
+/* ---------- KPI cards ---------- */
+
+// Builds the KPI cards from KPI_DEFS
+function buildKPIs() {
+  const grid = document.getElementById("kpiGrid");
+  grid.innerHTML = "";
+  KPI_DEFS.forEach(k => {
+    const card = document.createElement("div");
+    card.className = "kpi-card";
+    card.innerHTML =
+      `<div class="kpi-label">${k.label}</div>` +
+      `<div class="kpi-value" id="${k.id}">—</div>` +
+      `<div class="kpi-delta" id="${k.delta}"></div>` +
+      (k.sub ? `<div class="kpi-delta" id="${k.id}Sub" style="color:${MUTED}"></div>` : "");
+    grid.appendChild(card);
+  });
+}
+
+/* ---------- In-card controls ---------- */
+
+// Adds one radio or checkbox pill to a card header
+function addPill(container, type, name, value, label, checked, onChange) {
+  const lab = document.createElement("label");
+  lab.className = "pill";
+  const input = document.createElement("input");
+  input.type = type;
+  input.value = value;
+  input.checked = checked;
+  if (type === "radio") input.name = name;
+  if (type === "checkbox") input.className = "lineSchoolCb";
+  input.addEventListener("change", onChange);
+  lab.append(input, " " + label);
+  container.appendChild(lab);
+}
+
+// Builds the toggles for charts 1, 2, 3 and 8
+function buildControls() {
+  const c1 = document.getElementById("ctrl1");
+  c1.innerHTML = "";
+  addPill(c1, "radio", "colMode", "clustered", "Clustered", true, renderColumnChart);
+  addPill(c1, "radio", "colMode", "stacked", "Stacked", false, renderColumnChart);
+
+  const c2 = document.getElementById("ctrl2");
+  c2.innerHTML = "";
+  const c3 = document.getElementById("ctrl3");
+  c3.innerHTML = "";
+  DB.Schools.forEach(s => addPill(c3, "checkbox", null, s.code, s.code, true, renderLineChart));
+  addPill(c3, "radio", "lineMetric", "students", "Headcount", true, renderLineChart);
+  addPill(c3, "radio", "lineMetric", "gpa", "Avg GPA", false, renderLineChart);
+
+}
+
+/* ---------- Data modal ---------- */
+let activeTableName = "Schools";
+
+// Shows one fetched table in the data modal
+function renderDbTable(tableName) {
+  activeTableName = tableName;
+  const rows = DB[tableName];
+  if (!rows || !rows.length) { document.getElementById("dbTableContainer").innerHTML = ""; return; }
+  const cols = Object.keys(rows[0]);
+  let html = '<table class="data-table"><thead><tr>';
+  cols.forEach(c => { html += `<th>${c}</th>`; });
+  html += '</tr></thead><tbody>';
+  rows.forEach(r => {
+    html += '<tr>';
+    cols.forEach(c => { html += `<td>${r[c]}</td>`; });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  document.getElementById("dbTableContainer").innerHTML = html;
+}
+
+function openDbModal() {
+  document.getElementById("dbModal").classList.add("open");
+  renderDbTable(activeTableName);
+}
+
+// Downloads the table currently shown in the modal as CSV
+function exportCsv() {
+  const rows = DB[activeTableName];
+  const cols = Object.keys(rows[0]);
+  const csv = [cols.join(","), ...rows.map(r => cols.map(c => `"${String(r[c]).replace(/"/g, '""')}"`).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `zewail_city_${activeTableName.toLowerCase()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ---------- Init ---------- */
+
+// Loads the 4 tables from Flask, builds the UI, then renders
+async function start() {
+  try {
+    const [schools, programs, enrollments, metrics] = await Promise.all([
+      fetch("/api/schools").then(r => r.json()),
+      fetch("/api/programs").then(r => r.json()),
+      fetch("/api/enrollments").then(r => r.json()),
+      fetch("/api/course_metrics").then(r => r.json()),
+    ]);
+    DB.Schools = schools;
+    DB.Programs = programs;
+    DB.Enrollments = enrollments;
+    DB.Course_Metrics = metrics;
+  } catch (e) {
+    const box = document.getElementById("errorBox");
+    box.style.display = "block";
+    box.textContent = "Could not reach the data server. Start Flask (python backend/app.py) and reload.";
+    return;
   }
-  function compactNumber(n) {
-    const abs = Math.abs(n);
-    if (abs >= 1e6) return (n / 1e6).toFixed(1) + "M";
-    if (abs >= 1e3) return (n / 1e3).toFixed(1) + "k";
-    return Number(n).toFixed(0);
-  }
-  function groupRows(rows, field) {
-    const m = new Map();
-    rows.forEach(r => {
-      const k = r[field];
-      if (!m.has(k)) m.set(k, []);
-      m.get(k).push(r);
+
+  YEARS = [...new Set(DB.Enrollments.map(r => r.year))].sort((a, b) => a - b);
+
+  document.getElementById("categoryTag").textContent = "INSTITUTIONAL ANALYTICS";
+  document.getElementById("dashboardTitle").textContent = "Zewail City Institutional Analytics";
+  document.getElementById("infoTooltip").textContent = "Filters recompute every chart, KPI, and the summary sentence instantly. All figures reflect the currently filtered rows.";
+  document.getElementById("footerText").textContent = "Synthetic data created for this project. Net revenue assumes partial scholarships waive 50% of tuition. Revenue in million EGP.";
+  document.getElementById("recordCount").textContent = `${DB.Programs.length} programs · ${YEARS[0]}-${YEARS[YEARS.length - 1]}`;
+
+  buildFilters();
+  buildKPIs();
+  buildControls();
+
+  document.getElementById("infoBadge").addEventListener("click", () => {
+    document.getElementById("infoBadge").classList.toggle("show");
+  });
+
+  // "View data tables" button, added to the header row
+  const viewBtn = document.createElement("button");
+  viewBtn.className = "btn-primary";
+  viewBtn.textContent = "View data tables";
+  viewBtn.style.fontSize = "0.8rem";
+  viewBtn.style.padding = "0.4rem 0.8rem";
+  viewBtn.addEventListener("click", openDbModal);
+  document.querySelector(".header-row").appendChild(viewBtn);
+
+  document.getElementById("closeDbModalBtn").addEventListener("click", () => {
+    document.getElementById("dbModal").classList.remove("open");
+  });
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderDbTable(btn.dataset.table);
     });
-    return m;
-  }
-  function aggregateRows(rows, field, agg) {
-    const vals = rows.map(r => Number(r[field])).filter(n => Number.isFinite(n));
-    if (!vals.length) return 0;
-    switch (agg) {
-      case "sum": return vals.reduce((a, b) => a + b, 0);
-      case "avg": return vals.reduce((a, b) => a + b, 0) / vals.length;
-      case "min": return Math.min(...vals);
-      case "max": return Math.max(...vals);
-      case "count": return vals.length;
-      case "median": {
-        const s = [...vals].sort((a, b) => a - b);
-        const mid = Math.floor(s.length / 2);
-        return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-      }
-      default: return vals.reduce((a, b) => a + b, 0);
-    }
-  }
-  function comparePeriod(a, b) {
-    const na = Number(a), nb = Number(b);
-    if (!isNaN(na) && !isNaN(nb)) return na - nb;
-    return String(a).localeCompare(String(b));
-  }
-  function filteredRows() {
-    let rows = DASHBOARD_CONFIG.data.slice();
-    (DASHBOARD_CONFIG.filters || []).forEach(f => {
-      const sel = document.getElementById("filter_" + f.key);
-      const val = sel ? sel.value : "ALL";
-      if (val !== "ALL") rows = rows.filter(r => String(r[f.key]) === String(val));
-    });
-    return rows;
-  }
-  const CAT_COLORS = ["#3B5998", "#D99B26", "#4B7F6B", "#6B7280", "#1F2933", "#9CA3AF"];
-  function truncate(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  });
+  document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
 
-  // ---------- amCharts root manager ----------
-  const chartRoots = {};
-  function getCleanRoot(divId) {
-    if (chartRoots[divId]) {
-      chartRoots[divId].dispose();
-    }
-    const root = am5.Root.new(divId);
-    root.setThemes([am5themes_Animated.new(root)]);
-    chartRoots[divId] = root;
-    return root;
-  }
+  renderAllCharts();
+}
 
-  // ---------- Chart: Trend (XY line/area) ----------
-  function renderTrend() {
-    const cfg = DASHBOARD_CONFIG.charts.trend;
-    const rows = filteredRows();
-    const groups = groupRows(rows, cfg.periodField);
-    const data = [...groups.entries()]
-      .map(([k, v]) => ({ hour: String(k), sales: aggregateRows(v, cfg.valueField, cfg.aggregate || "sum") }))
-      .sort((a, b) => comparePeriod(a.hour, b.hour));
-
-    const root = getCleanRoot("chartTrend");
-    const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
-
-    const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "hour", renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }) }));
-    xAxis.data.setAll(data);
-    xAxis.children.push(am5.Label.new(root, { text: "Hour of Day", x: am5.p50, centerX: am5.p50, paddingTop: 8, fill: am5.color("#6B7280"), fontSize: 11 }));
-
-    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, { numberFormat: "#,###", renderer: am5xy.AxisRendererY.new(root, {}) }));
-    yAxis.children.unshift(am5.Label.new(root, { text: "Total Sales", rotation: -90, y: am5.p50, centerX: am5.p50, fill: am5.color("#6B7280"), fontSize: 11 }));
-
-    const series = chart.series.push(am5xy.LineSeries.new(root, {
-      name: "Sales",
-      xAxis, yAxis,
-      valueYField: "sales",
-      categoryXField: "hour",
-      stroke: am5.color("#3B5998"),
-      fill: am5.color("#3B5998"),
-      tooltip: am5.Tooltip.new(root, { labelText: "Hour {categoryX}: {valueY.formatNumber('#,###')}" })
-    }));
-    series.strokes.template.setAll({ strokeWidth: 2 });
-    series.fills.template.setAll({ visible: true, fillOpacity: 0.15 });
-    series.bullets.push(() => am5.Bullet.new(root, { sprite: am5.Circle.new(root, { radius: 3, fill: am5.color("#3B5998"), stroke: am5.color("#ffffff"), strokeWidth: 1.5 }) }));
-    series.data.setAll(data);
-
-    chart.set("cursor", am5xy.XYCursor.new(root, { behavior: "none" }));
-    chart.set("scrollbarX", am5.Scrollbar.new(root, { orientation: "horizontal" }));
-    chart.appear(600, 100);
-  }
-
-  // ---------- Chart: Distribution (Pie) ----------
-  function renderDist() {
-    const cfg = DASHBOARD_CONFIG.charts.distribution;
-    const rows = filteredRows();
-    const groups = groupRows(rows, cfg.categoryField);
-    const data = [...groups.entries()].map(([cat, v], i) => ({ category: cat, value: aggregateRows(v, cfg.valueField, "sum"), color: CAT_COLORS[i % CAT_COLORS.length] }));
-
-    const root = getCleanRoot("chartDist");
-    const chart = root.container.children.push(am5percent.PieChart.new(root, { innerRadius: am5.percent(40), layout: root.verticalLayout }));
-    const series = chart.series.push(am5percent.PieSeries.new(root, { valueField: "value", categoryField: "category" }));
-    series.set("colors", am5.ColorSet.new(root, { colors: data.map(d => am5.color(d.color)) }));
-    series.slices.template.setAll({ tooltipText: "{category}: {value} ({valuePercentTotal.formatNumber('0.0')}%)" });
-    series.labels.template.setAll({ text: "{category}", fontSize: 11 });
-    series.data.setAll(data);
-    const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 10 }));
-    legend.data.setAll(series.dataItems);
-    series.appear(600, 100);
-  }
-
-  // ---------- Chart: Gauge (Pie) ----------
-  function renderGauge() {
-    const cfg = DASHBOARD_CONFIG.charts.gauge;
-    const rows = filteredRows();
-    const raw = cfg.value(rows);
-    const max = cfg.max != null ? cfg.max : 1;
-    const data = [{ label: "Rating", value: raw }, { label: "Remaining", value: Math.max(0, max - raw) }];
-
-    const root = getCleanRoot("chartGauge");
-    const chart = root.container.children.push(am5percent.PieChart.new(root, { innerRadius: am5.percent(70), layout: root.verticalLayout }));
-    const series = chart.series.push(am5percent.PieSeries.new(root, { valueField: "value", categoryField: "label" }));
-    series.set("colors", am5.ColorSet.new(root, { colors: [am5.color("#3B5998"), am5.color("#E5E7EB")] }));
-    series.slices.template.setAll({ stroke: am5.color("#ffffff"), strokeWidth: 1, tooltipText: "{category}: {value}" });
-    series.labels.template.set("visible", false);
-    series.ticks.template.set("visible", false);
-    series.data.setAll(data);
-    series.appear(600, 100);
-
-    const valEl = document.getElementById("gaugeValue");
-    valEl.textContent = formatValue(raw, cfg.format || "percent", cfg);
-    document.getElementById("gaugeLabel").textContent = cfg.label || cfg.title;
-  }
-
-  // ---------- Chart: Ranked (horizontal bars) ----------
-  function renderRanked() {
-    const cfg = DASHBOARD_CONFIG.charts.ranked;
-    const rows = filteredRows();
-    const groups = groupRows(rows, cfg.categoryField);
-    const data = [...groups.entries()]
-      .map(([cat, v]) => ({ region: cat, sales: aggregateRows(v, cfg.valueField, cfg.aggregate || "sum") }))
-      .sort((a, b) => b.sales - a.sales);
-
-    const root = getCleanRoot("chartRanked");
-    const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
-
-    const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "region", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 10 }) }));
-    yAxis.data.setAll(data);
-    const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, { numberFormat: "#,###", renderer: am5xy.AxisRendererX.new(root, {}) }));
-    xAxis.children.push(am5.Label.new(root, { text: "Total Sales", x: am5.p50, centerX: am5.p50, paddingTop: 8, fill: am5.color("#6B7280"), fontSize: 11 }));
-
-    const series = chart.series.push(am5xy.ColumnSeries.new(root, {
-      name: "Sales",
-      xAxis, yAxis,
-      valueXField: "sales",
-      categoryYField: "region",
-      fill: am5.color("#3B5998"),
-      tooltip: am5.Tooltip.new(root, { labelText: "{categoryY}: {valueX.formatNumber('#,###')}" })
-    }));
-    series.columns.template.setAll({ tooltipText: "{categoryY}: {valueX.formatNumber('#,###')}", height: am5.percent(70), cornerRadiusTR: 4, cornerRadiusBR: 4 });
-    series.data.setAll(data);
-
-    chart.set("cursor", am5xy.XYCursor.new(root, { behavior: "none" }));
-    chart.appear(600, 100);
-  }
-
-  // ---------- Chart: Radar (normalized scales) ----------
-  function renderRadar() {
-    const cfg = DASHBOARD_CONFIG.charts.radar;
-    const rows = filteredRows();
-    const dims = cfg.dimensions || [];
-    const groups = groupRows(rows, cfg.entityField);
-    let entities = [...groups.entries()].map(([name, v]) => ({ name, values: dims.map(d => aggregateRows(v, d.field, cfg.aggregate || "avg")) }));
-    entities.sort((a, b) => {
-      const av = a.values.reduce((x, y) => x + y, 0) / (a.values.length || 1);
-      const bv = b.values.reduce((x, y) => x + y, 0) / (b.values.length || 1);
-      return bv - av;
-    });
-    entities = entities.slice(0, 5);
-
-    // Normalize each dimension to a 0-100 index so different measurement scales
-    // (rating 0-5, price ~, quantity ~, discount 0-1) can be compared fairly.
-    const dimMax = dims.map((d, di) => Math.max(...entities.map(e => e.values[di]), 1));
-    entities.forEach(e => {
-      e.normValues = e.values.map((v, di) => (v / dimMax[di]) * 100);
-    });
-
-    const data = dims.map((d, i) => {
-      const row = { metric: d.label };
-      entities.forEach(e => { row[e.name] = e.normValues[i]; });
-      return row;
-    });
-
-    const root = getCleanRoot("chartRadar");
-    const chart = root.container.children.push(am5radar.RadarChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
-    const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "metric", renderer: am5radar.AxisRendererCircular.new(root, {}) }));
-    xAxis.data.setAll(data);
-    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, { min: 0, max: 100, numberFormat: "#", renderer: am5radar.AxisRendererRadial.new(root, { minGridDistance: 25 }) }));
-
-    entities.forEach((ent, ei) => {
-      const series = chart.series.push(am5radar.RadarLineSeries.new(root, {
-        name: ent.name,
-        xAxis, yAxis,
-        valueYField: ent.name,
-        categoryXField: "metric",
-        stroke: am5.color(CAT_COLORS[ei % CAT_COLORS.length]),
-        fill: am5.color(CAT_COLORS[ei % CAT_COLORS.length]),
-        tooltip: am5.Tooltip.new(root, { labelText: "{name}: {valueY.formatNumber('0.0')} / 100" })
-      }));
-      series.strokes.template.setAll({ strokeWidth: 2 });
-      series.fills.template.setAll({ visible: true, fillOpacity: 0.12 });
-      series.data.setAll(data);
-      series.appear(600);
-    });
-    const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50 }));
-    legend.data.setAll(chart.series.values);
-    chart.appear(600, 100);
-  }
-
-  // ---------- Chart: Cumulative / Pareto (column + line) ----------
-  function renderCumulative() {
-    const cfg = DASHBOARD_CONFIG.charts.cumulative;
-    const rows = filteredRows();
-    const groups = groupRows(rows, cfg.categoryField);
-    const base = [...groups.entries()]
-      .map(([cat, v]) => ({ cat, val: aggregateRows(v, cfg.valueField, cfg.aggregate || "sum") }))
-      .sort((a, b) => b.val - a.val);
-    let cum = 0;
-    const total = base.reduce((a, b) => a + b.val, 0) || 1;
-    const data = base.map(d => {
-      cum += d.val;
-      return { category: d.cat, sales: d.val, cum: Number((cum / total * 100).toFixed(1)) };
-    });
-
-    const root = getCleanRoot("chartCumulative");
-    const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
-
-    const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "category", renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }) }));
-    xAxis.data.setAll(data);
-    xAxis.get("renderer").labels.template.setAll({ rotation: -45, centerY: am5.p50, centerX: am5.p100 });
-
-    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, { numberFormat: "#,###", renderer: am5xy.AxisRendererY.new(root, {}) }));
-    yAxis.children.unshift(am5.Label.new(root, { text: "Sales", rotation: -90, y: am5.p50, centerX: am5.p50, fill: am5.color("#6B7280"), fontSize: 11 }));
-
-    const yAxis2 = chart.yAxes.push(am5xy.ValueAxis.new(root, { min: 0, max: 100, numberFormat: "#'%'", renderer: am5xy.AxisRendererY.new(root, { opposite: true }) }));
-    yAxis2.children.push(am5.Label.new(root, { text: "Cumulative %", rotation: -90, y: am5.p50, centerX: am5.p50, fill: am5.color("#6B7280"), fontSize: 11 }));
-
-    const colSeries = chart.series.push(am5xy.ColumnSeries.new(root, {
-      name: "Sales",
-      xAxis, yAxis,
-      valueYField: "sales",
-      categoryXField: "category",
-      fill: am5.color("#3B5998"),
-      tooltip: am5.Tooltip.new(root, { labelText: "{categoryX}: {valueY.formatNumber('#,###')}" })
-    }));
-    colSeries.columns.template.setAll({ tooltipText: "{categoryX}: {valueY.formatNumber('#,###')}", width: am5.percent(70), cornerRadiusTL: 4, cornerRadiusTR: 4 });
-
-    const lineSeries = chart.series.push(am5xy.LineSeries.new(root, {
-      name: "Cumulative %",
-      xAxis, yAxis: yAxis2,
-      valueYField: "cum",
-      categoryXField: "category",
-      stroke: am5.color("#D99B26"),
-      tooltip: am5.Tooltip.new(root, { labelText: "Cumulative: {valueY}%" })
-    }));
-    lineSeries.strokes.template.setAll({ strokeWidth: 2 });
-    lineSeries.bullets.push(() => am5.Bullet.new(root, { sprite: am5.Circle.new(root, { radius: 4, fill: am5.color("#D99B26"), stroke: am5.color("#ffffff"), strokeWidth: 1.5 }) }));
-
-    colSeries.data.setAll(data);
-    lineSeries.data.setAll(data);
-
-    const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 4 }));
-    legend.data.setAll(chart.series.values);
-
-    chart.set("cursor", am5xy.XYCursor.new(root, { behavior: "none" }));
-    chart.appear(600, 100);
-  }
-
-  // ---------- Build UI ----------
-  function buildFilters() {
-    const bar = document.getElementById("filterBar");
-    bar.innerHTML = "";
-    (DASHBOARD_CONFIG.filters || []).forEach(f => {
-      const wrap = document.createElement("div");
-      wrap.className = "filter-wrap";
-      const label = document.createElement("label");
-      label.textContent = f.label; label.htmlFor = "filter_" + f.key;
-      const sel = document.createElement("select");
-      sel.id = "filter_" + f.key;
-      const allOpt = document.createElement("option");
-      allOpt.value = "ALL"; allOpt.textContent = f.allLabel || "All";
-      sel.appendChild(allOpt);
-      const vals = [...new Set(DASHBOARD_CONFIG.data.map(r => r[f.key]))]
-        .sort((a, b) => (typeof a === "number" && typeof b === "number") ? a - b : String(a).localeCompare(String(b)));
-      vals.forEach(v => {
-        const o = document.createElement("option");
-        o.value = v; o.textContent = v;
-        sel.appendChild(o);
-      });
-      sel.addEventListener("change", refreshAll);
-      wrap.appendChild(label); wrap.appendChild(sel);
-      bar.appendChild(wrap);
-    });
-  }
-  function buildKPIs() {
-    const grid = document.getElementById("kpiGrid");
-    grid.innerHTML = "";
-    (DASHBOARD_CONFIG.kpis || []).forEach((k, i) => {
-      const card = document.createElement("div");
-      card.className = "kpi-card";
-      card.innerHTML = '<div class="kpi-label">' + k.label + '</div><div class="kpi-value" id="kpi_' + i + '">—</div>';
-      grid.appendChild(card);
-    });
-  }
-  function updateKPIs() {
-    const rows = filteredRows();
-    (DASHBOARD_CONFIG.kpis || []).forEach((k, i) => {
-      const el = document.getElementById("kpi_" + i);
-      const v = k.value(rows);
-      el.textContent = formatValue(v, k.format, k);
-    });
-  }
-  function updateSummary() {
-    const rows = filteredRows();
-    document.getElementById("summary").textContent = DASHBOARD_CONFIG.summary(rows);
-  }
-
-  function refreshAll() {
-    const rows = filteredRows();
-    document.getElementById("recordCount").textContent = rows.length + " records";
-    updateKPIs();
-    updateSummary();
-    renderTrend();
-    renderDist();
-    renderGauge();
-    renderRanked();
-    renderRadar();
-    renderCumulative();
-  }
-
-  function init() {
-    document.getElementById("categoryTag").textContent = DASHBOARD_CONFIG.categoryTag;
-    document.getElementById("dashboardTitle").textContent = DASHBOARD_CONFIG.title;
-    document.getElementById("infoTooltip").textContent = DASHBOARD_CONFIG.infoNote;
-    document.getElementById("footerText").textContent = DASHBOARD_CONFIG.footer;
-    const c = DASHBOARD_CONFIG.charts;
-    document.getElementById("titleTrend").textContent = c.trend.title;
-    document.getElementById("titleDist").textContent = c.distribution.title;
-    document.getElementById("titleGauge").textContent = c.gauge.title;
-    document.getElementById("titleRanked").textContent = c.ranked.title;
-    document.getElementById("titleRadar").textContent = c.radar.title;
-    document.getElementById("titleCumulative").textContent = c.cumulative.title;
-    buildFilters();
-    buildKPIs();
-    document.getElementById("infoBadge").addEventListener("click", () => {
-      document.getElementById("infoBadge").classList.toggle("show");
-    });
-    refreshAll();
-  }
-
-  async function start() {
-    const res = await fetch("/api/rows");
-    const rows = await res.json();
-    DASHBOARD_CONFIG.data = rows;
-    init();
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
-  } else {
-    start();
-  }
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", start);
+} else {
+  start();
+}
