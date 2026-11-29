@@ -3,8 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Editorial Scorecard Dashboard</title>
+  <title>Blaban Sales Dashboard</title>
   <link rel="stylesheet" href="styles.css">
+
+  <!-- amCharts 5 -->
+  <script src="https://cdn.amcharts.com/lib/5/index.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/xy.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/percent.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/radar.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/themes/Animated.js"></script>
 </head>
 <body>
   <div class="container">
@@ -13,7 +20,7 @@
       <div class="header-left">
         <div class="tag" id="categoryTag">ANALYTICS</div>
         <div class="title-line">
-          <h1 id="dashboardTitle">Editorial Scorecard</h1>
+          <h1 id="dashboardTitle">Blaban Sales Dashboard</h1>
           <span class="info-badge" id="infoBadge">(i)
             <span class="info-tooltip" id="infoTooltip"></span>
           </span>
@@ -36,18 +43,18 @@
       <div class="chart-col">
         <div class="chart-card">
           <div class="chart-title" id="titleTrend"></div>
-          <canvas id="chartTrend" class="chart-canvas"></canvas>
+          <div id="chartTrend" class="chart-canvas"></div>
         </div>
         <div class="chart-card">
           <div class="chart-title" id="titleDist"></div>
-          <canvas id="chartDist" class="chart-canvas"></canvas>
+          <div id="chartDist" class="chart-canvas"></div>
         </div>
       </div>
       <div class="chart-col">
         <div class="chart-card">
           <div class="chart-title" id="titleGauge"></div>
           <div class="gauge-wrap">
-            <canvas id="chartGauge" class="gauge-canvas"></canvas>
+            <div id="chartGauge" class="gauge-canvas"></div>
             <div class="gauge-readout">
               <div class="gauge-value" id="gaugeValue">—</div>
               <div class="gauge-label" id="gaugeLabel"></div>
@@ -56,17 +63,17 @@
         </div>
         <div class="chart-card">
           <div class="chart-title" id="titleRanked"></div>
-          <canvas id="chartRanked" class="chart-canvas"></canvas>
+          <div id="chartRanked" class="chart-canvas"></div>
         </div>
       </div>
       <div class="chart-col">
         <div class="chart-card">
           <div class="chart-title" id="titleRadar"></div>
-          <canvas id="chartRadar" class="chart-canvas"></canvas>
+          <div id="chartRadar" class="chart-canvas"></div>
         </div>
         <div class="chart-card">
           <div class="chart-title" id="titleCumulative"></div>
-          <canvas id="chartCumulative" class="chart-canvas"></canvas>
+          <div id="chartCumulative" class="chart-canvas"></div>
         </div>
       </div>
     </div>
