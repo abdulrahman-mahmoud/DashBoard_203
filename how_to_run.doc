@@ -1,0 +1,43 @@
+HOW TO RUN — Zewail City Institutional Intelligence Dashboard (DSAI203 Fall 2026)
+
+A note on this file: this is a plain-text how-to. The project itself has no extra runner;
+only Flask + SQLite are required. Data is synthetic; not official Zewail City data.
+
+REQUIREMENTS
+- Python 3.10+ (tested on 3.14)
+- pip
+- No additional frontend libraries / no build step; amCharts 5 loads from CDN in the browser (internet needed for charts)
+
+STEP 1 — Install dependencies
+    cd DashBoard_203
+    python -m pip install -r requirements.txt
+(requirements.txt lists Flask + pandas. pandas is not required by current code; you can ignore it.
+ To regenerate Dataset/zewail_dataset.xlsx you additionally need openpyxl.)
+
+STEP 2 — Initialize the SQLite database (separate from app startup; safe to re-run)
+    python backend/dashboard_db.py
+This rebuilds zewail.db from Dataset/schools.csv, programs.csv, enrollments.csv, course_metrics.csv
+inside a transaction; prints integrity check. The original CSVs are NOT modified. Database is NOT dropped on normal app startup.
+
+STEP 3 — Run the Flask application
+    python backend/app.py
+
+STEP 4 — Open the dashboard
+    http://127.0.0.1:5000
+
+OPTIONAL ENV VARS: PORT (default 5000), HOST (default 127.0.0.1), FLASK_DEBUG=1, DASHBOARD_DB
+
+ACADEMIC SCOPE (CSAI)
+CSAI = School of Computational Sciences and Artificial Intelligence. Exactly THREE CSAI programs:
+DSAI (Data Science & AI), SWD (Software Development), IT (Information Technology). CS is NOT a CSAI program.
+Totals: 4 schools, 13 programs, 78 enrollments (13 x 6 years 2021-2026), 72 course metrics. Data is synthetic.
+
+READ-ONLY API
+    GET /api/schools
+    GET /api/programs
+    GET /api/enrollments?year=YYYY&school=CSAI   (school optional; ALL/empty; CSAI/ENG/SCI/BUS; year 2021-2026)
+    GET /api/course_metrics?year=YYYY&school=BUS
+Invalid year/school -> HTTP 400. Empty -> [].
+
+SYNTHETIC DATA NOTES
+All figures synthetic. Partial scholarships waive 50% of tuition. Revenue in million EGP. No real people/faculty. Not official institutional records.
