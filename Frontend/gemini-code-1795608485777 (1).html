@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zewail City (UST) — Executive Analytics Dashboard | DSAI 203</title>
+
+  <!-- Official amCharts 5 CDN Modules (100% amCharts Compliance) -->
+  <script src="https://cdn.amcharts.com/lib/5/index.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/xy.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/percent.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/radar.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/hierarchy.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/themes/Animated.js"></script>
+
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS & GLOBAL STYLES (Zewail City Brand Palette)
+       ========================================================================= */
+    :root {
+      --zc-navy: #0b2545;
+      --zc-teal: #007f8c;
+      --zc-cyan: #0ea5a4;
+      --zc-gold: #d97706;
+      --zc-amber: #f59e0b;
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --border-soft: #e2e8f0;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.09);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    /* =========================================================================
+       2. TOP EXECUTIVE HEADER & GLOBAL FILTER BAR
+       ========================================================================= */
+    header {
+      background: linear-gradient(135deg, var(--zc-navy) 0%, #133c55 60%, var(--zc-teal) 100%);
+      color: #ffffff;
+      padding: 1.25rem 2rem;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .brand p {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+
+    .global-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: rgba(255, 255, 255, 0.12);
+      padding: 0.4rem 0.75rem;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .control-group label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .control-group select {
+      background: #ffffff;
+      color: var(--text-main);
+      border: none;
+      border-radius: 6px;
+      padding: 0.3rem 0.55rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--zc-amber);
+      color: #0f172a;
+      border: none;
+      padding: 0.5rem 0.95rem;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background: #fbbf24;
+      transform: translateY(-1px);
+    }
+
+    /* =========================================================================
+       3. MAIN CONTAINER & KPI SUMMARY CARDS
+       ========================================================================= */
+    main {
+      max-width: 1520px;
+      margin: 1.5rem auto 3rem;
+      padding: 0 1.5rem;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+      box-shadow: var(--shadow-sm);
+      border-top: 4px solid var(--zc-teal);
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .kpi-card.gold { border-top-color: var(--zc-gold); }
+    .kpi-card.navy { border-top-color: var(--zc-navy); }
+    .kpi-card.cyan { border-top-color: var(--zc-cyan); }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: var(--zc-navy);
+    }
+
+    .kpi-sub {
+      font-size: 0.8rem;
+      color: var(--zc-teal);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       4. DASHBOARD CHART GRID & CARD STRUCTURE
+       ========================================================================= */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 1.25rem;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border-soft);
+      padding: 1.2rem 1.3rem;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .span-6 { grid-column: span 6; }
+    .span-7 { grid-column: span 7; }
+    .span-5 { grid-column: span 5; }
+    .span-12 { grid-column: span 12; }
+
+    @media (max-width: 1080px) {
+      .span-6, .span-7, .span-5 { grid-column: span 12; }
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .card-title h2 {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--zc-navy);
+    }
+
+    .card-title p {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .card-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 0.8rem;
+    }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: #f8fafc;
+      border: 1px solid var(--border-soft);
+      padding: 0.25rem 0.55rem;
+      border-radius: 7px;
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .toggle-pill input {
+      accent-color: var(--zc-teal);
+      cursor: pointer;
+    }
+
+    .chart-box {
+      width: 100%;
+      height: 360px;
+    }
+
+    .chart-box.tall {
+      height: 430px;
+    }
+
+    /* =========================================================================
+       5. SQLITE RELATIONAL DATA MODAL
+       ========================================================================= */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 1.5rem;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: #ffffff;
+      width: 100%;
+      max-width: 1050px;
+      max-height: 85vh;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      background: var(--zc-navy);
+      color: #ffffff;
+      padding: 1rem 1.35rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.75rem 1.35rem;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border-soft);
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tab-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border-soft);
+      background: #ffffff;
+      color: var(--text-main);
+      padding: 0.35rem 0.75rem;
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--zc-teal);
+      color: #ffffff;
+      border-color: var(--zc-teal);
+    }
+
+    .modal-body {
+      padding: 1rem 1.35rem;
+      overflow: auto;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    table.data-table th, table.data-table td {
+      padding: 0.55rem 0.7rem;
+      border-bottom: 1px solid var(--border-soft);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    table.data-table th {
+      background: #f1f5f9;
+      color: var(--zc-navy);
+      position: sticky;
+      top: 0;
+    }
+
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-size: 1.4rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    footer {
+      text-align: center;
+      padding: 1.25rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================================
+       HEADER & GLOBAL FILTERS
+       ========================================================================= -->
+  <header>
+    <div class="brand">
+      <h1>Zewail City (UST) — Institutional Analytics Dashboard</h1>
+      <p>DSAI 203 Final Project · University of Science &amp; Technology · Powered by amCharts 5</p>
+    </div>
+
+    <div class="global-controls">
+      <div class="control-group">
+        <label for="yearFilter">Academic Year:</label>
+        <select id="yearFilter">
+          <option value="2026" selected>2026</option>
+          <option value="2025">2025</option>
+          <option value="2024">2024</option>
+          <option value="2023">2023</option>
+          <option value="2022">2022</option>
+          <option value="2021">2021</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="schoolFilter">School:</label>
+        <select id="schoolFilter">
+          <option value="ALL" selected>All 4 Schools</option>
+          <option value="CSAI">CSAI (Comp. Sciences &amp; AI)</option>
+          <option value="ENG">ENG (Engineering)</option>
+          <option value="SCI">SCI (Science)</option>
+          <option value="BUS">BUS (Business)</option>
+        </select>
+      </div>
+
+      <button class="btn-primary" id="openDbModalBtn">View SQLite Data Tables</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- =======================================================================
+         KPI SUMMARY BAR
+         ======================================================================= -->
+    <section class="kpi-grid">
+      <div class="kpi-card navy">
+        <span class="kpi-label">Total Enrolled Students</span>
+        <span class="kpi-value" id="kpiStudents">—</span>
+        <span class="kpi-sub" id="kpiStudentsSub">Across active programs</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Weighted Average GPA</span>
+        <span class="kpi-value" id="kpiGpa">—</span>
+        <span class="kpi-sub">4.00 Academic Scale</span>
+      </div>
+      <div class="kpi-card gold">
+        <span class="kpi-label">90-Day Employment Rate</span>
+        <span class="kpi-value" id="kpiEmp">—</span>
+        <span class="kpi-sub">Graduates employed / grad school</span>
+      </div>
+      <div class="kpi-card cyan">
+        <span class="kpi-label">Net Tuition Revenue</span>
+        <span class="kpi-value" id="kpiRevenue">—</span>
+        <span class="kpi-sub">Million EGP (after scholarships)</span>
+      </div>
+      <div class="kpi-card navy">
+        <span class="kpi-label">Scholarship Coverage</span>
+        <span class="kpi-value" id="kpiScholar">—</span>
+        <span class="kpi-sub">Full + Partial aid recipients</span>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         8 INTERACTIVE AMCHARTS 5 VISUALIZATIONS
+         ======================================================================= -->
+    <section class="chart-grid">
+
+      <!-- CHART 1: Clustered / Stacked Column Chart -->
+      <article class="card span-7">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>1. Enrollment by School &amp; Scholarship Tier</h2>
+            <p>How are full scholarships, partial scholarships, and self-funded students distributed?</p>
+          </div>
+          <div class="card-controls">
+            <label class="toggle-pill"><input type="radio" name="colMode" value="clustered" checked /> Clustered</label>
+            <label class="toggle-pill"><input type="radio" name="colMode" value="stacked" /> Stacked</label>
+          </div>
+        </div>
+        <div id="chartColumn" class="chart-box"></div>
+      </article>
+
+      <!-- CHART 3: Interactive Donut Chart -->
+      <article class="card span-5">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>2. University Share by School</h2>
+            <p>Which school drives total student share vs. net tuition revenue?</p>
+          </div>
+          <div class="card-controls">
+            <label class="toggle-pill"><input type="radio" name="donutMetric" value="students" checked /> Headcount</label>
+            <label class="toggle-pill"><input type="radio" name="donutMetric" value="revenue" /> Revenue (M EGP)</label>
+          </div>
+        </div>
+        <div id="chartDonut" class="chart-box"></div>
+      </article>
+
+      <!-- CHART 2: Multi-Series Line & Area Chart -->
+      <article class="card span-7">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>3. Multi-Year Growth &amp; GPA Trajectory (2021–2026)</h2>
+            <p>How have enrollment and academic performance evolved over six years?</p>
+          </div>
+          <div class="card-controls">
+            <label class="toggle-pill"><input type="checkbox" class="lineSchoolCb" value="CSAI" checked /> CSAI</label>
+            <label class="toggle-pill"><input type="checkbox" class="lineSchoolCb" value="ENG" checked /> ENG</label>
+            <label class="toggle-pill"><input type="checkbox" class="lineSchoolCb" value="SCI" checked /> SCI</label>
+            <label class="toggle-pill"><input type="checkbox" class="lineSchoolCb" value="BUS" checked /> BUS</label>
+            <label class="toggle-pill"><input type="radio" name="lineMetric" value="students" checked /> Headcount</label>
+            <label class="toggle-pill"><input type="radio" name="lineMetric" value="gpa" /> Avg GPA</label>
+          </div>
+        </div>
+        <div id="chartLine" class="chart-box"></div>
+      </article>
+
+      <!-- CHART 4: 5-Axis Radar Chart -->
+      <article class="card span-5">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>4. School Excellence Index (5-Axis Radar)</h2>
+            <p>How do schools compare across research, employment, labs, satisfaction, and retention?</p>
+          </div>
+        </div>
+        <div id="chartRadar" class="chart-box"></div>
+      </article>
+
+      <!-- CHART 5: Matrix Heatmap -->
+      <article class="card span-6">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>5. Course Pass Rate Heatmap (School × Semester)</h2>
+            <p>Where do seasonal pass-rate bottlenecks occur across Fall, Spring, and Summer?</p>
+          </div>
+        </div>
+        <div id="chartHeatmap" class="chart-box"></div>
+      </article>
+
+      <!-- CHART 6: Multivariate Bubble Scatter Plot -->
+      <article class="card span-6">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>6. Program ROI: Tuition Fee vs. Graduate Employment</h2>
+            <p>Do higher-tuition programs deliver stronger 90-day placement? (Bubble size = enrollment)</p>
+          </div>
+        </div>
+        <div id="chartBubble" class="chart-box"></div>
+      </article>
+
+      <!-- CHART 7: Horizontal 100% Stacked Bar Chart -->
+      <article class="card span-6">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>7. Academic Standing Breakdown by Program</h2>
+            <p>Which programs have the highest Dean's Honors share vs. Academic Probation risk?</p>
+          </div>
+        </div>
+        <div id="chartStanding" class="chart-box tall"></div>
+      </article>
+
+      <!-- CHART 8: Hierarchical Drill-Down (Sunburst & Treemap) -->
+      <article class="card span-6">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>8. University → Schools → Programs Drill-Down</h2>
+            <p>Click any school segment to drill down into its degree programs (use breadcrumbs to reset).</p>
+          </div>
+          <div class="card-controls">
+            <label class="toggle-pill"><input type="radio" name="hierMode" value="sunburst" checked /> Sunburst</label>
+            <label class="toggle-pill"><input type="radio" name="hierMode" value="treemap" /> Treemap</label>
+          </div>
+        </div>
+        <div id="chartHierarchy" class="chart-box tall"></div>
+      </article>
+
+    </section>
+  </main>
+
+  <footer>
+    Zewail City of Science, Technology, and Innovation — DSAI 203 Data Integration &amp; Visualization Project
+  </footer>
+
+  <!-- =========================================================================
+       SQLITE RELATIONAL SCHEMA VIEWER & CSV EXPORT MODAL
+       ========================================================================= -->
+  <div class="modal-overlay" id="dbModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Normalized SQLite Database Tables (Simulated Enterprise Schema)</h3>
+        <button class="close-btn" id="closeDbModalBtn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-tabs">
+        <div class="tab-buttons">
+          <button class="tab-btn active" data-table="Schools">Schools (4)</button>
+          <button class="tab-btn" data-table="Programs">Programs (14)</button>
+          <button class="tab-btn" data-table="Enrollments">Enrollments (84)</button>
+          <button class="tab-btn" data-table="Course_Metrics">Course_Metrics (72)</button>
+        </div>
+        <button class="btn-primary" id="exportCsvBtn">Export Active Table (CSV)</button>
+      </div>
+      <div class="modal-body" id="dbTableContainer"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       JAVASCRIPT: DATABASE ENGINE + 8 AMCHARTS 5 VISUALIZATIONS
+       ========================================================================= -->
+  <script>
+    /* =========================================================================
+       A. SIMULATED NORMALIZED SQLITE DATABASE (4 RELATIONAL TABLES)
+       ========================================================================= */
+    const DB = {
+      // Table 1: Schools
+      Schools: [
+        { school_id: 1, code: "CSAI", name: "Computational Sciences & AI", dean: "Prof. Khaled Mostafa", color: "#005f73", research: 92, employment: 95, labs: 94, satisfaction: 89, retention: 94 },
+        { school_id: 2, code: "ENG",  name: "Engineering",                dean: "Prof. Tarek El-Dakhakhni", color: "#0a9396", research: 89, employment: 91, labs: 93, satisfaction: 85, retention: 90 },
+        { school_id: 3, code: "SCI",  name: "Science",                    dean: "Prof. Sherif El-Khamisy",  color: "#ee9b00", research: 96, employment: 86, labs: 95, satisfaction: 87, retention: 88 },
+        { school_id: 4, code: "BUS",  name: "Business",                   dean: "Prof. Hala El-Said",       color: "#ca6702", research: 78, employment: 89, labs: 80, satisfaction: 91, retention: 92 }
+      ],
+
+      // Table 2: Programs (14 Programs linked via school_code FK)
+      Programs: [
+        { program_id: 101, code: "DSAI",   name: "Data Science & AI",            school_code: "CSAI", baseStudents: 195, growth: 0.14, tuitionK: 175, baseEmp: 96.5, baseGpa: 3.42 },
+        { program_id: 102, code: "CS",     name: "Computer Science",             school_code: "CSAI", baseStudents: 210, growth: 0.11, tuitionK: 170, baseEmp: 95.0, baseGpa: 3.35 },
+        { program_id: 103, code: "SWD",    name: "Software Development",         school_code: "CSAI", baseStudents: 145, growth: 0.12, tuitionK: 165, baseEmp: 94.2, baseGpa: 3.31 },
+        { program_id: 104, code: "IT",     name: "Information Technology",       school_code: "CSAI", baseStudents: 115, growth: 0.08, tuitionK: 155, baseEmp: 91.5, baseGpa: 3.22 },
+        { program_id: 201, code: "CIE",    name: "Communications & Info Eng",    school_code: "ENG",  baseStudents: 170, growth: 0.06, tuitionK: 185, baseEmp: 93.0, baseGpa: 3.28 },
+        { program_id: 202, code: "NANENG", name: "Nanotechnology Engineering",   school_code: "ENG",  baseStudents: 120, growth: 0.05, tuitionK: 195, baseEmp: 90.5, baseGpa: 3.36 },
+        { program_id: 203, code: "ENV",    name: "Environmental Engineering",    school_code: "ENG",  baseStudents: 95,  growth: 0.07, tuitionK: 168, baseEmp: 87.0, baseGpa: 3.18 },
+        { program_id: 204, code: "REE",    name: "Renewable Energy Engineering", school_code: "ENG",  baseStudents: 130, growth: 0.09, tuitionK: 180, baseEmp: 92.0, baseGpa: 3.26 },
+        { program_id: 205, code: "SPC",    name: "Aerospace Engineering",        school_code: "ENG",  baseStudents: 105, growth: 0.08, tuitionK: 190, baseEmp: 89.2, baseGpa: 3.30 },
+        { program_id: 301, code: "BMS",    name: "Biomedical Sciences",          school_code: "SCI",  baseStudents: 165, growth: 0.06, tuitionK: 172, baseEmp: 88.5, baseGpa: 3.45 },
+        { program_id: 302, code: "PEU",    name: "Physics of Earth & Universe",  school_code: "SCI",  baseStudents: 85,  growth: 0.04, tuitionK: 160, baseEmp: 84.5, baseGpa: 3.41 },
+        { program_id: 303, code: "MAT",    name: "Materials Science",            school_code: "SCI",  baseStudents: 90,  growth: 0.05, tuitionK: 165, baseEmp: 86.0, baseGpa: 3.33 },
+        { program_id: 304, code: "NANO",   name: "Nanoscience",                  school_code: "SCI",  baseStudents: 110, growth: 0.05, tuitionK: 170, baseEmp: 87.2, baseGpa: 3.38 },
+        { program_id: 401, code: "BUS",    name: "Business Administration",      school_code: "BUS",  baseStudents: 150, growth: 0.13, tuitionK: 150, baseEmp: 90.0, baseGpa: 3.29 }
+      ],
+
+      // Table 3 & 4 populated deterministically for 2021–2026
+      Enrollments: [],
+      Course_Metrics: []
+    };
+
+    // Deterministic generator for Enrollments (2021-2026) & Course_Metrics
+    const YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
+    let enrollId = 1;
+    let metricId = 1;
+
+    YEARS.forEach((year, yIdx) => {
+      DB.Programs.forEach((p, pIdx) => {
+        const factor = Math.pow(1 + p.growth, yIdx);
+        const total = Math.round(p.baseStudents * factor);
+
+        // Scholarship split (realistic Zewail City merit-aid structure)
+        const fullRate = p.school_code === "SCI" ? 0.28 : (p.school_code === "BUS" ? 0.14 : 0.22);
+        const partialRate = 0.34;
+        const fullScholarship = Math.round(total * fullRate);
+        const partialScholarship = Math.round(total * partialRate);
+        const selfFunded = total - fullScholarship - partialScholarship;
+
+        // Academic standing breakdown
+        const honorsRate = 0.26 + ((pIdx % 4) * 0.03) + (yIdx * 0.005);
+        const probationRate = Math.max(0.05, 0.11 - (yIdx * 0.006) + ((pIdx % 3) * 0.01));
+        const honors = Math.round(total * honorsRate);
+        const probation = Math.round(total * probationRate);
+        const goodStanding = total - honors - probation;
+
+        // Tuition fee scales slightly with inflation; net revenue excludes waived aid
+        const tuitionK = Math.round(p.tuitionK * (1 + yIdx * 0.04));
+        const netRevenueMEGP = Number((((selfFunded * 1.0) + (partialScholarship * 0.5)) * tuitionK / 1000).toFixed(2));
+        const avgGpa = Number((p.baseGpa + (yIdx * 0.025) - ((pIdx % 2) * 0.02)).toFixed(2));
+        const employmentRate = Number(Math.min(98.5, p.baseEmp + (yIdx * 0.45)).toFixed(1));
+
+        DB.Enrollments.push({
+          enrollment_id: enrollId++,
+          year,
+          program_code: p.code,
+          program_name: p.name,
+          school_code: p.school_code,
+          total_students: total,
+          full_scholarship: fullScholarship,
+          partial_scholarship: partialScholarship,
+          self_funded: selfFunded,
+          avg_gpa: avgGpa,
+          honors_count: honors,
+          good_standing_count: goodStanding,
+          probation_count: probation,
+          tuition_k_egp: tuitionK,
+          net_revenue_m_egp: netRevenueMEGP,
+          employment_rate: employmentRate
+        });
+      });
+
+      // Course pass rates by School × Semester
+      const basePass = {
+        CSAI: { Fall: 89, Spring: 91, Summer: 84 },
+        ENG:  { Fall: 84, Spring: 86, Summer: 78 },
+        SCI:  { Fall: 86, Spring: 88, Summer: 81 },
+        BUS:  { Fall: 93, Spring: 95, Summer: 89 }
+      };
+
+      DB.Schools.forEach((s) => {
+        ["Fall", "Spring", "Summer"].forEach((sem) => {
+          const drift = Math.round((yIdx - 2) * 0.8);
+          DB.Course_Metrics.push({
+            metric_id: metricId++,
+            year,
+            school_code: s.code,
+            semester: sem,
+            pass_rate: Math.min(98, Math.max(72, basePass[s.code][sem] + drift))
+          });
+        });
+      });
+    });
+
+    /* =========================================================================
+       B. AMCHARTS 5 ROOT LIFECYCLE MANAGER (Prevents Memory Leaks)
+       ========================================================================= */
+    const chartRoots = {};
+
+    function getCleanRoot(divId) {
+      if (chartRoots[divId]) {
+        chartRoots[divId].dispose();
+      }
+      const root = am5.Root.new(divId);
+      root.setThemes([am5themes_Animated.new(root)]);
+      chartRoots[divId] = root;
+      return root;
+    }
+
+    function getSchoolMeta(code) {
+      return DB.Schools.find(s => s.code === code);
+    }
+
+    /* =========================================================================
+       C. GLOBAL STATE & KPI UPDATER
+       ========================================================================= */
+    function getActiveFilters() {
+      return {
+        year: Number(document.getElementById("yearFilter").value),
+        school: document.getElementById("schoolFilter").value
+      };
+    }
+
+    function getFilteredEnrollments(year, school) {
+      return DB.Enrollments.filter(r =>
+        r.year === year && (school === "ALL" || r.school_code === school)
+      );
+    }
+
+    function updateKPIs() {
+      const { year, school } = getActiveFilters();
+      const rows = getFilteredEnrollments(year, school);
+
+      const totalStudents = rows.reduce((sum, r) => sum + r.total_students, 0);
+      const weightedGpa = rows.reduce((sum, r) => sum + (r.avg_gpa * r.total_students), 0) / (totalStudents || 1);
+      const weightedEmp = rows.reduce((sum, r) => sum + (r.employment_rate * r.total_students), 0) / (totalStudents || 1);
+      const totalRev = rows.reduce((sum, r) => sum + r.net_revenue_m_egp, 0);
+      const totalAid = rows.reduce((sum, r) => sum + r.full_scholarship + r.partial_scholarship, 0);
+      const aidPct = (totalAid / (totalStudents || 1)) * 100;
+
+      document.getElementById("kpiStudents").textContent = totalStudents.toLocaleString();
+      document.getElementById("kpiStudentsSub").textContent = `${rows.length} active programs in ${year}`;
+      document.getElementById("kpiGpa").textContent = weightedGpa.toFixed(2);
+      document.getElementById("kpiEmp").textContent = `${weightedEmp.toFixed(1)}%`;
+      document.getElementById("kpiRevenue").textContent = `${totalRev.toFixed(1)}M`;
+      document.getElementById("kpiScholar").textContent = `${aidPct.toFixed(1)}%`;
+    }
+
+    /* =========================================================================
+       D. CHART 1: CLUSTERED / STACKED COLUMN CHART
+       ========================================================================= */
+    function renderColumnChart() {
+      const { year, school } = getActiveFilters();
+      const mode = document.querySelector('input[name="colMode"]:checked').value;
+      const isStacked = (mode === "stacked");
+      const rows = getFilteredEnrollments(year, school);
+
+      // Aggregate by school
+      const schoolsToShow = school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school);
+      const data = schoolsToShow.map(s => {
+        const sRows = rows.filter(r => r.school_code === s.code);
+        return {
+          school: s.code,
+          full: sRows.reduce((a, b) => a + b.full_scholarship, 0),
+          partial: sRows.reduce((a, b) => a + b.partial_scholarship, 0),
+          self: sRows.reduce((a, b) => a + b.self_funded, 0)
+        };
+      });
+
+      const root = getCleanRoot("chartColumn");
+      const chart = root.container.children.push(am5xy.XYChart.new(root, {
+        panX: false, panY: false, layout: root.verticalLayout
+      }));
+
+      const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, {
+        categoryField: "school",
+        renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 })
+      }));
+      xAxis.data.setAll(data);
+
+      const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
+        min: 0,
+        renderer: am5xy.AxisRendererY.new(root, {})
+      }));
+
+      function makeSeries(name, field, colorHex) {
+        const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+          name, xAxis, yAxis,
+          valueYField: field,
+          categoryXField: "school",
+          stacked: isStacked,
+          fill: am5.color(colorHex),
+          stroke: am5.color(colorHex)
+        }));
+        series.columns.template.setAll({
+          tooltipText: "{name} ({categoryX}): [bold]{valueY}[/] students",
+          cornerRadiusTL: isStacked ? 0 : 5,
+          cornerRadiusTR: isStacked ? 0 : 5,
+          width: am5.percent(72)
+        });
+        series.data.setAll(data);
+        series.appear(600);
+      }
+
+      makeSeries("Full Scholarship", "full", "#005f73");
+      makeSeries("Partial Scholarship", "partial", "#0ea5a4");
+      makeSeries("Self-Funded", "self", "#ee9b00");
+
+      const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50 }));
+      legend.data.setAll(chart.series.values);
+      chart.appear(600, 100);
+    }
+
+    /* =========================================================================
+       E. CHART 2: INTERACTIVE DONUT CHART (HEADCOUNT VS REVENUE)
+       ========================================================================= */
+    function renderDonutChart() {
+      const { year, school } = getActiveFilters();
+      const metric = document.querySelector('input[name="donutMetric"]:checked').value;
+      const rows = getFilteredEnrollments(year, school);
+
+      // If a single school is selected, break down by its programs; otherwise by school
+      let data = [];
+      if (school === "ALL") {
+        data = DB.Schools.map(s => {
+          const sRows = rows.filter(r => r.school_code === s.code);
+          const val = metric === "students"
+            ? sRows.reduce((a, b) => a + b.total_students, 0)
+            : Number(sRows.reduce((a, b) => a + b.net_revenue_m_egp, 0).toFixed(2));
+          return { label: s.code, value: val, color: s.color };
+        });
+      } else {
+        const palette = ["#005f73", "#0a9396", "#0ea5a4", "#ee9b00", "#ca6702"];
+        data = rows.map((r, idx) => ({
+          label: r.program_code,
+          value: metric === "students" ? r.total_students : r.net_revenue_m_egp,
+          color: palette[idx % palette.length]
+        }));
+      }
+
+      const root = getCleanRoot("chartDonut");
+      const chart = root.container.children.push(am5percent.PieChart.new(root, {
+        layout: root.verticalLayout,
+        innerRadius: am5.percent(55)
+      }));
+
+      const series = chart.series.push(am5percent.PieSeries.new(root, {
+        valueField: "value",
+        categoryField: "label"
+      }));
+
+      series.set("colors", am5.ColorSet.new(root, {
+        colors: data.map(d => am5.color(d.color))
+      }));
+
+      series.slices.template.setAll({
+        stroke: am5.color("#ffffff"),
+        strokeWidth: 2,
+        tooltipText: metric === "students"
+          ? "{category}: [bold]{value}[/] students ({valuePercentTotal.formatNumber('0.0')}%)"
+          : "{category}: [bold]{value}M EGP[/] ({valuePercentTotal.formatNumber('0.0')}%)"
+      });
+
+      series.labels.template.setAll({
+        text: "{category}: {valuePercentTotal.formatNumber('0.0')}%",
+        fontSize: 11
+      });
+
+      series.data.setAll(data);
+
+      const legend = chart.children.push(am5.Legend.new(root, {
+        centerX: am5.p50, x: am5.p50, marginTop: 10
+      }));
+      legend.data.setAll(series.dataItems);
+      series.appear(600, 100);
+    }
+
+    /* =========================================================================
+       F. CHART 3: MULTI-SERIES LINE & AREA CHART (2021–2026)
+       ========================================================================= */
+    function renderLineChart() {
+      const metric = document.querySelector('input[name="lineMetric"]:checked').value;
+      const checkedSchools = Array.from(document.querySelectorAll(".lineSchoolCb:checked")).map(cb => cb.value);
+
+      const data = YEARS.map(yr => {
+        const entry = { year: String(yr) };
+        DB.Schools.forEach(s => {
+          const sRows = DB.Enrollments.filter(r => r.year === yr && r.school_code === s.code);
+          const total = sRows.reduce((a, b) => a + b.total_students, 0);
+          if (metric === "students") {
+            entry[s.code] = total;
+          } else {
+            const wGpa = sRows.reduce((a, b) => a + (b.avg_gpa * b.total_students), 0) / (total || 1);
+            entry[s.code] = Number(wGpa.toFixed(2));
+          }
+        });
+        return entry;
+      });
+
+      const root = getCleanRoot("chartLine");
+      const chart = root.container.children.push(am5xy.XYChart.new(root, {
+        panX: false, panY: false, layout: root.verticalLayout
+      }));
+
+      const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, {
+        categoryField: "year",
+        renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 })
+      }));
+      xAxis.data.setAll(data);
+
+      const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
+        min: metric === "gpa" ? 3.0 : 0,
+        max: metric === "gpa" ? 3.8 : undefined,
+        renderer: am5xy.AxisRendererY.new(root, {})
+      }));
+
+      DB.Schools.filter(s => checkedSchools.includes(s.code)).forEach(s => {
+        const series = chart.series.push(am5xy.LineSeries.new(root, {
+          name: s.code,
+          xAxis, yAxis,
+          valueYField: s.code,
+          categoryXField: "year",
+          stroke: am5.color(s.color),
+          fill: am5.color(s.color),
+          tooltip: am5.Tooltip.new(root, {
+            labelText: metric === "students"
+              ? "{name} ({categoryX}): [bold]{valueY}[/] students"
+              : "{name} ({categoryX}): [bold]{valueY}[/] Avg GPA"
+          })
+        }));
+
+        series.strokes.template.setAll({ strokeWidth: 3 });
+        series.fills.template.setAll({ visible: true, fillOpacity: 0.1 });
+        series.bullets.push(() => am5.Bullet.new(root, {
+          sprite: am5.Circle.new(root, {
+            radius: 4.5,
+            fill: am5.color(s.color),
+            stroke: am5.color("#ffffff"),
+            strokeWidth: 2
+          })
+        }));
+
+        series.data.setAll(data);
+        series.appear(600);
+      });
+
+      chart.set("cursor", am5xy.XYCursor.new(root, { behavior: "none" }));
+      const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50 }));
+      legend.data.setAll(chart.series.values);
+      chart.appear(600, 100);
+    }
+
+    /* =========================================================================
+       G. CHART 4: 5-AXIS RADAR CHART (SCHOOL EXCELLENCE INDEX)
+       ========================================================================= */
+    function renderRadarChart() {
+      const { school } = getActiveFilters();
+      const schoolsToShow = school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school);
+
+      const metrics = [
+        { metric: "Research",     key: "research" },
+        { metric: "Employment",   key: "employment" },
+        { metric: "Labs",         key: "labs" },
+        { metric: "Satisfaction", key: "satisfaction" },
+        { metric: "Retention",    key: "retention" }
+      ];
+
+      const data = metrics.map(m => {
+        const row = { metric: m.metric };
+        schoolsToShow.forEach(s => { row[s.code] = s[m.key]; });
+        return row;
+      });
+
+      const root = getCleanRoot("chartRadar");
+      const chart = root.container.children.push(am5radar.RadarChart.new(root, {
+        panX: false, panY: false, layout: root.verticalLayout
+      }));
+
+      const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, {
+        categoryField: "metric",
+        renderer: am5radar.AxisRendererCircular.new(root, {})
+      }));
+      xAxis.data.setAll(data);
+
+      const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
+        min: 60, max: 100,
+        renderer: am5radar.AxisRendererRadial.new(root, { minGridDistance: 25 })
+      }));
+
+      schoolsToShow.forEach(s => {
+        const series = chart.series.push(am5radar.RadarLineSeries.new(root, {
+          name: s.code,
+          xAxis, yAxis,
+          valueYField: s.code,
+          categoryXField: "metric",
+          stroke: am5.color(s.color),
+          fill: am5.color(s.color),
+          tooltip: am5.Tooltip.new(root, {
+            labelText: "{name} — {categoryX}: [bold]{valueY}/100[/]"
+          })
+        }));
+
+        series.strokes.template.setAll({ strokeWidth: 2.5 });
+        series.fills.template.setAll({ visible: true, fillOpacity: 0.14 });
+        series.data.setAll(data);
+        series.appear(600);
+      });
+
+      const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50 }));
+      legend.data.setAll(chart.series.values);
+      chart.appear(600, 100);
+    }
+
+    /* =========================================================================
+       H. CHART 5: MATRIX HEATMAP (COURSE PASS RATES BY SCHOOL & SEMESTER)
+       ========================================================================= */
+    function renderHeatmapChart() {
+      const { year, school } = getActiveFilters();
+      const filtered = DB.Course_Metrics.filter(m =>
+        m.year === year && (school === "ALL" || m.school_code === school)
+      );
+
+      const root = getCleanRoot("chartHeatmap");
+      const chart = root.container.children.push(am5xy.XYChart.new(root, {
+        panX: false, panY: false, layout: root.verticalLayout
+      }));
+
+      const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, {
+        categoryField: "semester",
+        renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 })
+      }));
+
+      const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
+        categoryField: "school_code",
+        renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 20 })
+      }));
+
+      const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+        calculateAggregates: true,
+        stroke: am5.color("#ffffff"),
+        clustered: false,
+        xAxis, yAxis,
+        categoryXField: "semester",
+        categoryYField: "school_code",
+        valueField: "pass_rate"
+      }));
+
+      series.columns.template.setAll({
+        tooltipText: "{categoryY} ({categoryX} " + year + "): [bold]{value}%[/] Pass Rate",
+        strokeOpacity: 1,
+        strokeWidth: 4,
+        width: am5.percent(100),
+        height: am5.percent(100),
+        cornerRadiusTL: 6, cornerRadiusTR: 6, cornerRadiusBL: 6, cornerRadiusBR: 6
+      });
+
+      series.set("heatRules", [{
+        target: series.columns.template,
+        min: am5.color("#fde68a"),
+        max: am5.color("#005f73"),
+        dataField: "value",
+        key: "fill"
+      }]);
+
+      series.bullets.push(() => am5.Bullet.new(root, {
+        sprite: am5.Label.new(root, {
+          text: "{value}%",
+          centerX: am5.p50,
+          centerY: am5.p50,
+          populateText: true,
+          fontWeight: "700",
+          fontSize: 13,
+          fill: am5.color("#0f172a")
+        })
+      }));
+
+      xAxis.data.setAll([{ semester: "Fall" }, { semester: "Spring" }, { semester: "Summer" }]);
+      const yCats = (school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school))
+        .map(s => ({ school_code: s.code }));
+      yAxis.data.setAll(yCats);
+      series.data.setAll(filtered);
+
+      const heatLegend = chart.children.push(am5.HeatLegend.new(root, {
+        orientation: "horizontal",
+        startColor: am5.color("#fde68a"),
+        endColor: am5.color("#005f73"),
+        startText: "72% (Risk)",
+        endText: "98% (Strong)",
+        stepCount: 5,
+        marginTop: 12
+      }));
+      heatLegend.startLabel.setAll({ fontSize: 11, fill: am5.color("#475569") });
+      heatLegend.endLabel.setAll({ fontSize: 11, fill: am5.color("#475569") });
+
+      chart.appear(600, 100);
+    }
+
+    /* =========================================================================
+       I. CHART 6: MULTIVARIATE BUBBLE SCATTER PLOT (TUITION VS EMPLOYMENT)
+       ========================================================================= */
+    function renderBubbleChart() {
+      const { year, school } = getActiveFilters();
+      const rows = getFilteredEnrollments(year, school).map(r => ({
+        ...r,
+        color: getSchoolMeta(r.school_code).color
+      }));
+
+      const root = getCleanRoot("chartBubble");
+      const chart = root.container.children.push(am5xy.XYChart.new(root, {
+        panX: true, panY: true, wheelY: "zoomXY"
+      }));
+
+      const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
+        renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 50 }),
+        extraMin: 0.08, extraMax: 0.08
+      }));
+      xAxis.children.push(am5.Label.new(root, {
+        text: "Annual Tuition Fee (K EGP)", x: am5.p50, centerX: am5.p50, fontSize: 11, fill: am5.color("#475569")
+      }));
+
+      const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
+        renderer: am5xy.AxisRendererY.new(root, {}),
+        extraMin: 0.08, extraMax: 0.08
+      }));
+      yAxis.children.unshift(am5.Label.new(root, {
+        text: "90-Day Employment (%)", rotation: -90, y: am5.p50, centerX: am5.p50, fontSize: 11, fill: am5.color("#475569")
+      }));
+
+      const series = chart.series.push(am5xy.LineSeries.new(root, {
+        calculateAggregates: true,
+        xAxis, yAxis,
+        valueXField: "tuition_k_egp",
+        valueYField: "employment_rate",
+        valueField: "total_students",
+        tooltip: am5.Tooltip.new(root, {
+          labelText: "[bold]{program_name}[/] ({school_code})\nTuition: {valueX}K EGP | Emp: {valueY}%\nEnrolled: {value} students"
+        })
+      }));
+      series.strokes.template.set("visible", false);
+
+      const circleTemplate = am5.Template.new({});
+      circleTemplate.adapters.add("fill", (fill, target) => {
+        const ctx = target.dataItem && target.dataItem.dataContext;
+        return ctx && ctx.color ? am5.color(ctx.color) : fill;
+      });
+
+      series.bullets.push(() => {
+        const circle = am5.Circle.new(root, {
+          radius: 10,
+          fillOpacity: 0.78,
+          stroke: am5.color("#ffffff"),
+          strokeWidth: 2
+        }, circleTemplate);
+        return am5.Bullet.new(root, { sprite: circle });
+      });
+
+      series.set("heatRules", [{
+        target: circleTemplate,
+        min: 8,
+        max: 25,
+        dataField: "value",
+        key: "radius"
+      }]);
+
+      series.data.setAll(rows);
+      chart.set("cursor", am5xy.XYCursor.new(root, {}));
+      chart.appear(600, 100);
+    }
+
+    /* =========================================================================
+       J. CHART 7: HORIZONTAL 100% STACKED BAR CHART (ACADEMIC STANDING)
+       ========================================================================= */
+    function renderStandingChart() {
+      const { year, school } = getActiveFilters();
+      const rows = getFilteredEnrollments(year, school);
+
+      const root = getCleanRoot("chartStanding");
+      const chart = root.container.children.push(am5xy.XYChart.new(root, {
+        panX: false, panY: false, layout: root.verticalLayout
+      }));
+
+      const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
+        categoryField: "program_code",
+        renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 })
+      }));
+      yAxis.data.setAll(rows);
+
+      const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
+        min: 0, max: 100, strictMinMax: true,
+        calculateTotals: true,
+        numberFormat: "#'%'",
+        renderer: am5xy.AxisRendererX.new(root, {})
+      }));
+
+      function addStandingSeries(name, field, colorHex) {
+        const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+          name, stacked: true,
+          xAxis, yAxis,
+          valueXField: field,
+          valueXShow: "valueXTotalPercent",
+          categoryYField: "program_code",
+          fill: am5.color(colorHex),
+          stroke: am5.color(colorHex)
+        }));
+        series.columns.template.setAll({
+          tooltipText: "{program_name} — {name}: [bold]{valueXTotalPercent.formatNumber('0.0')}%[/] ({valueX} students)",
+          height: am5.percent(72)
+        });
+        series.data.setAll(rows);
+        series.appear(600);
+      }
+
+      addStandingSeries("Dean's Honors", "honors_count", "#005f73");
+      addStandingSeries("Good Standing", "good_standing_count", "#0ea5a4");
+      addStandingSeries("Academic Probation", "probation_count", "#dc2626");
+
+      const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50 }));
+      legend.data.setAll(chart.series.values);
+      chart.appear(600, 100);
+    }
+
+    /* =========================================================================
+       K. CHART 8: HIERARCHICAL DRILL-DOWN (SUNBURST & TREEMAP)
+       ========================================================================= */
+    function renderHierarchyChart() {
+      const { year, school } = getActiveFilters();
+      const mode = document.querySelector('input[name="hierMode"]:checked').value;
+      const rows = getFilteredEnrollments(year, school);
+
+      const schoolsToShow = school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school);
+      const treeData = {
+        name: "Zewail City (UST)",
+        children: schoolsToShow.map(s => ({
+          name: s.code,
+          children: rows
+            .filter(r => r.school_code === s.code)
+            .map(r => ({ name: r.program_code, value: r.total_students }))
+        }))
+      };
+
+      const root = getCleanRoot("chartHierarchy");
+      const container = root.container.children.push(am5.Container.new(root, {
+        width: am5.percent(100),
+        height: am5.percent(100),
+        layout: root.verticalLayout
+      }));
+
+      let series;
+      if (mode === "sunburst") {
+        series = container.children.push(am5hierarchy.Sunburst.new(root, {
+          singleBranchOnly: true,
+          downDepth: 2,
+          initialDepth: 2,
+          valueField: "value",
+          categoryField: "name",
+          childDataField: "children"
+        }));
+      } else {
+        series = container.children.push(am5hierarchy.Treemap.new(root, {
+          singleBranchOnly: true,
+          downDepth: 1,
+          initialDepth: 2,
+          valueField: "value",
+          categoryField: "name",
+          childDataField: "children",
+          nodePaddingInner: 3,
+          nodePaddingOuter: 5
+        }));
+      }
+
+      // Breadcrumb navigation bar for drill-down reset
+      container.children.unshift(am5hierarchy.BreadcrumbBar.new(root, { series }));
+      series.data.setAll([treeData]);
+      series.set("selectedDataItem", series.dataItems[0]);
+      series.appear(600, 100);
+    }
+
+    /* =========================================================================
+       L. MASTER REFRESH & EVENT LISTENERS
+       ========================================================================= */
+    function renderAllCharts() {
+      updateKPIs();
+      renderColumnChart();
+      renderDonutChart();
+      renderLineChart();
+      renderRadarChart();
+      renderHeatmapChart();
+      renderBubbleChart();
+      renderStandingChart();
+      renderHierarchyChart();
+    }
+
+    document.getElementById("yearFilter").addEventListener("change", renderAllCharts);
+    document.getElementById("schoolFilter").addEventListener("change", renderAllCharts);
+
+    document.querySelectorAll('input[name="colMode"]').forEach(el => el.addEventListener("change", renderColumnChart));
+    document.querySelectorAll('input[name="donutMetric"]').forEach(el => el.addEventListener("change", renderDonutChart));
+    document.querySelectorAll('input[name="lineMetric"]').forEach(el => el.addEventListener("change", renderLineChart));
+    document.querySelectorAll('.lineSchoolCb').forEach(el => el.addEventListener("change", renderLineChart));
+    document.querySelectorAll('input[name="hierMode"]').forEach(el => el.addEventListener("change", renderHierarchyChart));
+
+    /* =========================================================================
+       M. SQLITE TABLE VIEWER & CSV EXPORT MODAL LOGIC
+       ========================================================================= */
+    let activeTableName = "Schools";
+
+    function renderDbTable(tableName) {
+      activeTableName = tableName;
+      const rows = DB[tableName];
+      const cols = Object.keys(rows[0]);
+
+      let html = '<table class="data-table"><thead><tr>';
+      cols.forEach(c => { html += `<th>${c}</th>`; });
+      html += '</tr></thead><tbody>';
+
+      rows.forEach(r => {
+        html += '<tr>';
+        cols.forEach(c => { html += `<td>${r[c]}</td>`; });
+        html += '</tr>';
+      });
+      html += '</tbody></table>';
+
+      document.getElementById("dbTableContainer").innerHTML = html;
+    }
+
+    document.getElementById("openDbModalBtn").addEventListener("click", () => {
+      document.getElementById("dbModal").classList.add("open");
+      renderDbTable(activeTableName);
+    });
+
+    document.getElementById("closeDbModalBtn").addEventListener("click", () => {
+      document.getElementById("dbModal").classList.remove("open");
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderDbTable(btn.dataset.table);
+      });
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const rows = DB[activeTableName];
+      const cols = Object.keys(rows[0]);
+      const csv = [
+        cols.join(","),
+        ...rows.map(r => cols.map(c => `"${String(r[c]).replace(/"/g, '""')}"`).join(","))
+      ].join("\n");
+
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `zewail_city_${activeTableName.toLowerCase()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Initial dashboard render once DOM is ready
+    window.addEventListener("DOMContentLoaded", renderAllCharts);
+  </script>
+</body>
+</html>
