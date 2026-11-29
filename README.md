@@ -92,7 +92,7 @@ SQLite, normalized, created by `backend/dashboard_db.py`. Foreign keys **ON** pe
 - Filter bar: **Academic Year** (2021–2026, newest default), **School** (All / CSAI / ENG / SCI / BUS).
 - One-sentence computed summary.
 - 5 KPI cards (Total Enrolled Students, Weighted Average GPA, 90-Day Employment Rate, Net Tuition Revenue million EGP, Scholarship Coverage) with original formulas + optional "vs previous year".
-- **Six charts** (not 8): 1 Multi-Year Growth & GPA Trajectory (line/area; school checkboxes; headcount/GPA/revenue); 2 University Share (donut; headcount/revenue); 3 Employment Rate by Program (bar); 4 Enrollment by School & Scholarship Tier (column; clustered/stacked); 5 Course Pass Rate Heatmap; 6 Academic Standing (100% stacked). See `Frontend/dashboard.js`.
+- **Six charts** (not 8): 1 Multi-Year Growth & GPA Trajectory (line/area; school checkboxes; Headcount/Avg GPA); 2 University Share (donut; Revenue (M EGP) only); 3 Employment Rate by Program (bar); 4 Enrollment by School & Scholarship Tier (column; clustered/stacked); 5 Course Pass Rate Heatmap; 6 Academic Standing (100% stacked). See `Frontend/dashboard.js`.
 - Quiet **View data tables** modal; dynamic counts; **CSV export** of currently filtered rows.
 - Responsive; no horizontal scroll ~1024px+.
 
