@@ -3,113 +3,91 @@
      DASHBOARD_CONFIG — edit everything project-specific here.
      ========================================================================= */
   const DASHBOARD_CONFIG = {
-    title: "Executive Scorecard",
-    categoryTag: "ANALYTICS",
+    title: "Blaban Sales Dashboard",
+    categoryTag: "SALES",
     infoNote: "Filters recompute every chart, KPI, and the summary sentence instantly. All figures reflect the currently filtered rows.",
     footer: "", // optional footer line ("" hides it)
 
-    // ---------- Sample data (640 records) ----------
-    data: (() => {
-      const categories = ["Electronics", "Apparel", "Home", "Beauty", "Sports", "Grocery"];
-      const regions = ["North", "South", "East", "West"];
-      const baseRev = { Electronics: 120, Apparel: 80, Home: 95, Beauty: 60, Sports: 70, Grocery: 50 };
-      const rows = [];
-      let seed = 42;
-      function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
-      for (let i = 0; i < 640; i++) {
-        const cat = categories[Math.floor(rnd() * categories.length)];
-        const reg = regions[Math.floor(rnd() * regions.length)];
-        const period = 1 + Math.floor(rnd() * 24);
-        const revenue = Math.max(5, Math.round((baseRev[cat] + rnd() * 60 - 10) * (1 + (period - 12) * 0.01)));
-        const satisfaction = Math.min(100, Math.max(40, Math.round(70 + rnd() * 25 + (cat === "Beauty" ? 5 : 0))));
-        const quality = Math.min(100, Math.max(40, Math.round(75 + rnd() * 20)));
-        const delivery = Math.min(100, Math.max(40, Math.round(68 + rnd() * 24)));
-        const efficiency = Math.min(100, Math.max(40, Math.round(65 + rnd() * 30)));
-        rows.push({ period, category: cat, region: reg, revenue, satisfaction, quality, delivery, efficiency });
-      }
-      return rows;
-    })(),
+    // ---------- Data (loaded from SQLite via Flask) ----------
+    data: [],
 
     // ---------- Filters ----------
     filters: [
-      { key: "region", label: "Region", allLabel: "All Regions" },
-      { key: "category", label: "Category", allLabel: "All Categories" }
+      { key: "Region", label: "Region", allLabel: "All Regions" },
+      { key: "Category", label: "Category", allLabel: "All Categories" }
     ],
 
     // ---------- Executive summary generator ----------
     summary: (rows) => {
       if (!rows.length) return "No records match the selected filters.";
-      const totalRevenue = rows.reduce((a, b) => a + b.revenue, 0);
-      const avgSat = rows.reduce((a, b) => a + b.satisfaction, 0) / rows.length;
+      const totalSales = rows.reduce((a, b) => a + (Number(b.Total_Sales) || 0), 0);
+      const avgRating = rows.reduce((a, b) => a + (Number(b.Store_Rating) || 0), 0) / rows.length;
       const byCat = {};
-      rows.forEach(r => { byCat[r.category] = (byCat[r.category] || 0) + r.revenue; });
+      rows.forEach(r => { byCat[r.Category] = (byCat[r.Category] || 0) + (Number(r.Total_Sales) || 0); });
       const sorted = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
       const topCat = sorted.length ? sorted[0][0] : "—";
-      const bottomCat = sorted.length ? sorted[sorted.length - 1][0] : "—";
-      return "Across " + rows.length + " records, total revenue is " + formatValue(totalRevenue, "currency", { compact: true, prefix: "$" }) +
-        " with an average satisfaction of " + avgSat.toFixed(1) + "%. " + topCat + " leads revenue, while " + bottomCat + " trails.";
+      return "Across " + rows.length + " records, total sales are " + formatValue(totalSales, "currency", { compact: true, prefix: "$" }) +
+        " with an average store rating of " + avgRating.toFixed(2) + ". " + topCat + " leads sales.";
     },
 
     // ---------- KPIs ----------
     kpis: [
-      { label: "Total Revenue", format: "currency", compact: true, prefix: "$", value: (rows) => rows.reduce((a, b) => a + b.revenue, 0) },
-      { label: "Avg Satisfaction", format: "percent", fraction: false, decimals: 1, value: (rows) => rows.reduce((a, b) => a + b.satisfaction, 0) / (rows.length || 1) },
-      { label: "Avg Quality", format: "decimal", decimals: 1, value: (rows) => rows.reduce((a, b) => a + b.quality, 0) / (rows.length || 1) },
-      { label: "Avg Efficiency", format: "percent", fraction: false, decimals: 1, value: (rows) => rows.reduce((a, b) => a + b.efficiency, 0) / (rows.length || 1) }
+      { label: "Total Sales", format: "currency", compact: true, prefix: "$", value: (rows) => rows.reduce((a, b) => a + (Number(b.Total_Sales) || 0), 0) },
+      { label: "Avg Store Rating", format: "decimal", decimals: 2, value: (rows) => rows.reduce((a, b) => a + (Number(b.Store_Rating) || 0), 0) / (rows.length || 1) },
+      { label: "Avg Delivery Time", format: "number", value: (rows) => rows.reduce((a, b) => a + (Number(b.Delivery_Time_Min) || 0), 0) / (rows.length || 1) },
+      { label: "Total Quantity", format: "number", value: (rows) => rows.reduce((a, b) => a + (Number(b.Quantity) || 0), 0) }
     ],
 
     // ---------- Chart mappings ----------
     charts: {
       trend: {
-        title: "Revenue Trend by Period",
-        periodField: "period",
-        valueField: "revenue",
+        title: "Sales by Hour of Day",
+        periodField: "Hour_of_Day",
+        valueField: "Total_Sales",
         aggregate: "sum",
         format: "compact"
       },
       distribution: {
-        title: "Revenue Distribution by Category",
-        categoryField: "category",
-        valueField: "revenue"
+        title: "Sales Distribution by Category",
+        categoryField: "Category",
+        valueField: "Total_Sales"
       },
       gauge: {
-        title: "Target Achievement",
-        label: "Efficiency vs Target",
-        format: "percent",
-        fraction: true,
-        decimals: 1,
-        max: 1,
-        value: (rows) => (rows.reduce((a, b) => a + b.efficiency, 0) / (rows.length || 1)) / 100
+        title: "Store Rating",
+        label: "Avg Rating vs 5",
+        format: "decimal",
+        decimals: 2,
+        max: 5,
+        value: (rows) => rows.reduce((a, b) => a + (Number(b.Store_Rating) || 0), 0) / (rows.length || 1)
       },
       ranked: {
-        title: "Top Categories by Revenue",
-        categoryField: "category",
-        valueField: "revenue",
+        title: "Top Regions by Sales",
+        categoryField: "Region",
+        valueField: "Total_Sales",
         aggregate: "sum",
         format: "compact"
       },
       radar: {
         title: "Performance Radar",
-        entityField: "category",
+        entityField: "Category",
         dimensions: [
-          { field: "satisfaction", label: "Satisfaction" },
-          { field: "quality", label: "Quality" },
-          { field: "delivery", label: "Delivery" },
-          { field: "efficiency", label: "Efficiency" }
+          { field: "Store_Rating", label: "Rating" },
+          { field: "Unit_Price", label: "Price" },
+          { field: "Quantity", label: "Qty" },
+          { field: "Discount_Rate", label: "Discount" }
         ],
         aggregate: "avg",
         max: 100
       },
       cumulative: {
-        title: "Pareto: Revenue by Category",
-        categoryField: "category",
-        valueField: "revenue",
+        title: "Pareto: Sales by Category",
+        categoryField: "Category",
+        valueField: "Total_Sales",
         aggregate: "sum",
         format: "compact"
       }
     }
   };
-
   /* =========================================================================
      ENGINE (generic — no project-specific code below)
      ========================================================================= */
@@ -810,9 +788,16 @@
     refreshAll();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
+  async function start() {
+    const res = await fetch("/api/rows");
+    const rows = await res.json();
+    DASHBOARD_CONFIG.data = rows;
     init();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
   }
   
