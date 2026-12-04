@@ -22,7 +22,7 @@ const RISK = "#dc2626";       // negative KPI delta, academic probation
 const PROGRAM_COLORS = ["#6D28D9", "#C2410C", "#007F5F", "#A4133C", "#00509D"];
 const CHART_BLUE_PALETTE = ["#CBD7EA", "#A9BEDB", "#809DC9", "#5878B8", "#3B5F9A", "#1E3A8A"];
 const INTENSITY_COLORS = [CHART_BLUE_PALETTE[5], CHART_BLUE_PALETTE[3], CHART_BLUE_PALETTE[0]];
-const HEATMAP_BLUE_RAMP = [CHART_BLUE_PALETTE[4], CHART_BLUE_PALETTE[5]];
+const HEATMAP_BLUE_RAMP = [CHART_BLUE_PALETTE[0], CHART_BLUE_PALETTE[5]]; // light (70%) -> dark (100%)
 const RESEARCH_AREA_COLORS = [...CHART_BLUE_PALETTE].reverse();
 let showTotalRevenue = false;
 
@@ -257,6 +257,9 @@ function renderRevenueChart() {
   const toggleButton = document.getElementById("revenueMetricToggle");
   toggleButton.textContent = showTotalRevenue ? "Show revenue per student" : "Show total revenue";
   toggleButton.setAttribute("aria-pressed", String(showTotalRevenue));
+  document.getElementById("revenueTitle").textContent = showTotalRevenue
+    ? "2. Total Net Tuition Revenue by School"
+    : "2. Net Tuition Revenue per Student by School";
 
   const root = getCleanRoot("chartRevenue");
   const chart = root.container.children.push(am5xy.XYChart.new(root, {
@@ -446,7 +449,7 @@ function renderPassRateHeatmap() {
   });
   series.set("heatRules", [{
     target: series.columns.template,
-    dataField: "pass_rate",
+    dataField: "value", // heat rules read the series value key, not the custom field name
     key: "fill",
     min: am5.color(HEATMAP_BLUE_RAMP[0]),
     max: am5.color(HEATMAP_BLUE_RAMP[1]),
@@ -460,8 +463,13 @@ function renderPassRateHeatmap() {
       populateText: true,
       centerX: am5.p50,
       centerY: am5.p50,
-      fontSize: 11,
+      fontSize: 12,
       fill: am5.color("#ffffff")
+    });
+    // dark text on the light end of the ramp, white on the dark end
+    label.adapters.add("fill", (fill, target) => {
+      const item = target.dataItem && target.dataItem.dataContext;
+      return item && item.pass_rate < 85 ? am5.color("#1F2933") : fill;
     });
     return am5.Bullet.new(root, { sprite: label });
   });
@@ -482,8 +490,7 @@ function renderResearchSharePie() {
     return {
       label: area.name,
       value: publications ? publications.size : 0,
-      color: RESEARCH_AREA_COLORS[index % RESEARCH_AREA_COLORS.length],
-      labelColor: index < 3 ? "#ffffff" : "#1F2933"
+      color: RESEARCH_AREA_COLORS[index % RESEARCH_AREA_COLORS.length]
     };
   }).filter(item => item.value > 0);
 
@@ -507,10 +514,11 @@ function renderResearchSharePie() {
     layout: pieRoot.horizontalLayout,
     innerRadius: am5.percent(48)
   }));
-  pieChart.seriesContainer.setAll({ width: am5.percent(58), height: am5.percent(100) });
+  pieChart.seriesContainer.setAll({ width: am5.percent(54), height: am5.percent(100) });
   const pieSeries = pieChart.series.push(am5percent.PieSeries.new(pieRoot, {
     valueField: "value",
-    categoryField: "label"
+    categoryField: "label",
+    radius: am5.percent(78)
   }));
   pieSeries.set("colors", am5.ColorSet.new(pieRoot, {
     colors: pieData.map(item => am5.color(item.color))
@@ -525,14 +533,10 @@ function renderResearchSharePie() {
     radius: 18,
     fontSize: 11,
     fontWeight: "600",
-    fill: am5.color("#ffffff"),
+    fill: am5.color("#1F2933"),
     textAlign: "center"
   });
   pieSeries.labels.template.set("visible", true);
-  pieSeries.labels.template.adapters.add("fill", (fill, target) => {
-    const item = target.dataItem && target.dataItem.dataContext;
-    return item && item.labelColor ? am5.color(item.labelColor) : fill;
-  });
   pieSeries.ticks.template.setAll({
     visible: true,
     stroke: am5.color(MUTED),
@@ -541,15 +545,15 @@ function renderResearchSharePie() {
   });
   pieSeries.data.setAll(pieData);
   const legend = pieChart.children.push(am5.Legend.new(pieRoot, {
-    width: am5.percent(42),
+    width: am5.percent(46),
     height: am5.percent(100),
     layout: pieRoot.verticalLayout,
     centerY: am5.p50,
     y: am5.p50,
     marginLeft: 6
   }));
-  legend.labels.template.setAll({ fontSize: 9, maxWidth: 170, oversizedBehavior: "wrap" });
-  legend.valueLabels.template.setAll({ text: "{value}", fontSize: 9 });
+  legend.labels.template.setAll({ fontSize: 11, maxWidth: 150, oversizedBehavior: "wrap" });
+  legend.valueLabels.template.setAll({ text: "{value}", fontSize: 11 });
   legend.data.setAll(pieSeries.dataItems);
   pieSeries.appear(600, 100);
 }
