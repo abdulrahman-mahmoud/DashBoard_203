@@ -25,18 +25,22 @@ The dataset includes 78 enrollment rows, 72 semester pass-rate rows, and 246 syn
 
 Net tuition revenue is calculated assuming partial scholarships waive 50% of tuition. Revenue per student is total net tuition revenue converted to EGP and divided by total enrollment.
 
+All years, including 2026, contain synthetic demo values; the source does not establish whether 2026 is a projection or a completed-year estimate. Do not treat it as verified institutional data. The 2025 and 2026 pass-rate rows are identical across all schools and semesters in [`course_metrics.csv`](./Dataset/course_metrics.csv). No source or generation method explains the duplicate values, so they are retained rather than replaced with invented data.
+
+The employment KPI is an enrollment-weighted average of synthetic program `employment_rate` values, not a graduate-count-based employment rate. The source does not document the employment-rate denominator or time window. “Students Receiving Aid” counts full- and partial-scholarship students equally; it is not the share of tuition covered. GPA is on a 4.00 scale. KPI deltas are percent changes for enrollment/revenue, GPA-point changes for GPA, and percentage-point changes for rate KPIs.
+
 ## Dashboard
 
 The dashboard has Academic Year and School filters, five summary KPIs, six charts, and a data-table modal with CSV export.
 
 | Card | Chart | Data shown |
 |---|---|---|
-| 1. Multi-Year Growth & GPA Trajectory | Line chart | Headcount or average GPA across 2021-2026, by school or by program within a selected school. |
+| 1. Enrollment and GPA Trends (All Years) | Line chart | Headcount or average GPA across all available years, by school or by program within a selected school. The Academic Year filter does not apply. |
 | 2. Revenue by School | Horizontal bars with a toggle | Switches between net tuition revenue per student (EGP) and total net tuition revenue (million EGP). |
 | 3. Publication Share by Primary Research Area (synthetic) | Pie chart | Synthetic publication counts grouped by primary research area. |
-| 4. 100% Stacked Funding Mix by School | Stacked columns | Each school's full-scholarship, partial-scholarship, and self-funded enrollment shares. |
-| 5. Course Pass Rate by School & Year | Heatmap | Average of Fall, Spring, and Summer pass rates; fixed 70-100% color scale. All years remain visible, and the School filter applies. |
-| 6. Employment Rate by Program | Horizontal bars | 90-day employment rate for each program. |
+| 4. Student Aid Status Mix by School | Stacked columns | Each school's full-scholarship, partial-scholarship, and self-funded enrollment shares. |
+| 5. Average Semester Pass Rate by School (All Years) | Heatmap | Unweighted mean of Fall, Spring, and Summer school-level pass rates; fixed 70-100% color scale. All years remain visible, and the School filter applies. |
+| 6. Program Employment Estimate (Synthetic) | Horizontal bars | Synthetic employment-rate values by full program name; bar colors identify the school and do not imply graduate counts. |
 
 ## Run locally
 

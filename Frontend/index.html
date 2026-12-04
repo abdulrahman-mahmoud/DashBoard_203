@@ -27,7 +27,7 @@
         </div>
       </div>
       <div style="display:flex;gap:10px;align-items:center">
-        <button class="btn-primary" id="viewDbBtn">View data tables</button>
+        <button class="btn-primary" id="viewDbBtn">View Data Tables</button>
         <div class="record-badge" id="recordCount">0 records</div>
       </div>
     </div>
@@ -43,40 +43,47 @@
 
     <!-- Charts grid -->
     <div class="charts-grid">
-      <div class="chart-card span-2 row-span-2" id="card1">
-        <div class="chart-title">1. Multi-Year Growth &amp; GPA Trajectory (2021–2026)</div>
+      <div class="chart-card span-6" id="card1">
+        <div class="chart-title">1. Enrollment &amp; GPA Trends</div>
+        <p class="chart-question">How are enrollment and GPA changing across 2021–2026?</p>
         <div class="card-controls" id="ctrl3"></div>
         <div id="chartLine" class="chart-canvas tall2"></div>
       </div>
-      <div class="chart-card span-1" id="card2">
+      <div class="chart-card span-6" id="card2">
         <div class="chart-heading">
-          <div class="chart-title" id="revenueTitle">2. Net Tuition Revenue per Student by School</div>
+          <div class="chart-title" id="revenueTitle">2. Tuition Revenue by School</div>
           <button class="pill metric-toggle" id="revenueMetricToggle" type="button" aria-pressed="false">Show total revenue</button>
         </div>
+        <p class="chart-question">Compare revenue per student or total revenue.</p>
         <div id="chartRevenue" class="chart-canvas"></div>
       </div>
-      <div class="chart-card span-1 tall" id="card3">
-        <div class="chart-title">3. Publication Share by Primary Research Area (synthetic)</div>
+      <div class="chart-card span-6 tall" id="card3">
+        <div class="chart-title">3. Research Publications by Area</div>
+        <p class="chart-question">Where is research activity concentrated?</p>
         <div id="chartResearchPie" class="chart-canvas tall"></div>
       </div>
-      <div class="chart-card span-1" id="card4">
-        <div class="chart-title">4. 100% Stacked Funding Mix by School</div>
+      <div class="chart-card span-6" id="card4">
+        <div class="chart-title">4. Student Aid Distribution</div>
+        <p class="chart-question">Compare fully funded, partially funded, and self-funded students across schools.</p>
         <div id="chartColumn" class="chart-canvas"></div>
       </div>
-      <div class="chart-card span-1" id="card5">
-        <div class="chart-title">5. Course Pass Rate by School &amp; Year</div>
+      <div class="chart-card span-6" id="card5">
+        <div class="chart-title">5. Semester Pass Rates by School</div>
+        <p class="chart-question">Compare academic performance across schools.</p>
         <div class="pass-rate-legend" role="img" aria-label="Pass rate color scale from 70 percent to 100 percent">
           <div class="pass-rate-legend-bar"></div>
           <div class="pass-rate-legend-ticks" aria-hidden="true">
             <span>70%</span><span>75%</span><span>80%</span><span>85%</span><span>90%</span><span>95%</span><span>100%</span>
           </div>
-          <span class="pass-rate-legend-note">Mean of Fall, Spring &amp; Summer; all years shown, school filter applies</span>
+          <span class="pass-rate-legend-note">All available years · Unweighted semester average. 2025 and 2026 source values are identical.</span>
         </div>
         <div id="chartPassRate" class="chart-canvas"></div>
       </div>
-      <div class="chart-card span-1 tall" id="card6">
-        <div class="chart-title">6. Employment Rate by Program</div>
+      <div class="chart-card span-6 tall" id="card6">
+        <div class="chart-title">6. Employment Estimates by Program</div>
+        <p class="chart-question">Compare employment estimates across programs and schools.</p>
         <div id="chartEmployment" class="chart-canvas tall"></div>
+        <div class="school-legend" id="employmentLegend" aria-label="Employment bar colors by school"></div>
       </div>
     </div>
 

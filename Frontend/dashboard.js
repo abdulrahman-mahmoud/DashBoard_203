@@ -9,13 +9,7 @@ const DB = {
 };
 let YEARS = []; // academic years, filled from the loaded data
 
-// One color per school, used by every chart that shows schools
-const SCHOOL_COLORS = {
-  CSAI: "#3B5998",
-  ENG: "#008C95",
-  SCI: "#D99B26",
-  BUS: "#8B5E83"
-};
+const DB_SCHOOL_COLORS = {};
 const MUTED = "#6B7280";      // axis titles and secondary text
 const GOOD = "#4B7F6B";       // positive KPI delta
 const RISK = "#dc2626";       // negative KPI delta, academic probation
@@ -24,15 +18,16 @@ const CHART_BLUE_PALETTE = ["#CBD7EA", "#A9BEDB", "#809DC9", "#5878B8", "#3B5F9A
 const INTENSITY_COLORS = [CHART_BLUE_PALETTE[5], CHART_BLUE_PALETTE[3], CHART_BLUE_PALETTE[0]];
 const HEATMAP_BLUE_RAMP = [CHART_BLUE_PALETTE[0], CHART_BLUE_PALETTE[5]]; // light (70%) -> dark (100%)
 const RESEARCH_AREA_COLORS = [...CHART_BLUE_PALETTE].reverse();
+let compactResearchLayout = null;
 let showTotalRevenue = false;
 
 // KPI cards: one definition drives the card markup and the delta updates
 const KPI_DEFS = [
-  { label: "Total Enrolled Students", id: "kpiStudents", delta: "kpiStudentsDelta", key: "totalStudents", sub: true },
-  { label: "Weighted Average GPA",    id: "kpiGpa",      delta: "kpiGpaDelta",      key: "weightedGpa" },
-  { label: "90-Day Employment Rate",  id: "kpiEmp",      delta: "kpiEmpDelta",      key: "weightedEmp" },
-  { label: "Net Tuition Revenue",     id: "kpiRevenue",  delta: "kpiRevenueDelta",  key: "totalRev" },
-  { label: "Scholarship Coverage",    id: "kpiScholar",  delta: "kpiScholarDelta",  key: "aidPct" }
+  { label: "Total Enrollment",        id: "kpiStudents", delta: "kpiStudentsDelta", key: "totalStudents", deltaType: "percent" },
+  { label: "Weighted Average GPA",    id: "kpiGpa",      delta: "kpiGpaDelta",      key: "weightedGpa", deltaType: "gpaPoints", note: "Enrollment-weighted on a 4.00 scale." },
+  { label: "Employment Estimate",     id: "kpiEmp",      delta: "kpiEmpDelta",      key: "weightedEmp", deltaType: "percentagePoints" },
+  { label: "Net Tuition Revenue",     id: "kpiRevenue",  delta: "kpiRevenueDelta",  key: "totalRev", deltaType: "percent", note: "Partial scholarships use an assumed 50% tuition waiver." },
+  { label: "Students Receiving Aid",  id: "kpiScholar",  delta: "kpiScholarDelta",  key: "aidPct", deltaType: "percentagePoints", note: "Full and partial recipients count equally; not tuition coverage." }
 ];
 
 /* ---------- Helpers ---------- */
@@ -128,14 +123,12 @@ function computeKPIs(year, school) {
 function updateKPIs() {
   const { year, school } = getActiveFilters();
   const k = computeKPIs(year, school);
-  const programCount = getFilteredEnrollments(year, school).length;
   const set = (id, text) => { document.getElementById(id).textContent = text; };
 
   set("kpiStudents", k.totalStudents.toLocaleString());
-  set("kpiStudentsSub", `${programCount} active programs in ${year}`);
-  set("kpiGpa", k.weightedGpa.toFixed(2));
+  set("kpiGpa", `${k.weightedGpa.toFixed(2)} / 4.00`);
   set("kpiEmp", `${k.weightedEmp.toFixed(1)}%`);
-  set("kpiRevenue", `${k.totalRev.toFixed(1)}M`);
+  set("kpiRevenue", `EGP ${k.totalRev.toFixed(1)}M`);
   set("kpiScholar", `${k.aidPct.toFixed(1)}%`);
   updateKpiDeltas(year, school, k);
 }
@@ -146,8 +139,14 @@ function updateKpiDeltas(year, school, cur) {
   KPI_DEFS.forEach(k => {
     const el = document.getElementById(k.delta);
     if (!prev) { el.textContent = ""; return; }
-    const d = pctDelta(cur[k.key], prev[k.key]);
-    el.textContent = `${d >= 0 ? "+" : ""}${d.toFixed(1)}% vs ${year - 1}`;
+    const d = k.deltaType === "percent" ? pctDelta(cur[k.key], prev[k.key]) : cur[k.key] - prev[k.key];
+    const precision = k.deltaType === "gpaPoints" ? 2 : 1;
+    const unit = k.deltaType === "gpaPoints"
+      ? " points"
+      : k.deltaType === "percentagePoints"
+        ? " percentage points"
+        : "%";
+    el.textContent = `${d >= 0 ? "+" : ""}${d.toFixed(precision)}${unit} vs ${year - 1}`;
     el.style.color = d >= 0 ? GOOD : RISK;
   });
 }
@@ -159,7 +158,7 @@ function pctDelta(cur, prev) {
 
 /* ---------- Summary ---------- */
 
-// One-sentence summary under the filters
+// Summary under the filters
 function updateSummary() {
   const { year, school } = getActiveFilters();
   const rows = getFilteredEnrollments(year, school);
@@ -171,7 +170,7 @@ function updateSummary() {
   const largestShare = sorted.length && totalStudents ? (sorted[0][1] / totalStudents * 100).toFixed(1) : "0.0";
   document.getElementById("summary").textContent =
     `In ${year}, ${totalStudents.toLocaleString()} students are enrolled across ${rows.length} programs` +
-    (school === "ALL" ? `; ${largest} is the largest school at ${largestShare}% of headcount.` : ".");
+    (school === "ALL" ? `. ${largest} leads with ${largestShare}% of enrollment.` : ".");
 }
 
 /* ---------- amCharts root manager ---------- */
@@ -186,7 +185,7 @@ function getCleanRoot(divId) {
   return root;
 }
 
-/* ---------- CHART 4: 100% Stacked Funding Mix by School ---------- */
+/* ---------- CHART 4: Student Aid Status Mix by School ---------- */
 function renderColumnChart() {
   const { year, school } = getActiveFilters();
   const rows = getFilteredEnrollments(year, school);
@@ -258,12 +257,12 @@ function renderRevenueChart() {
   toggleButton.textContent = showTotalRevenue ? "Show revenue per student" : "Show total revenue";
   toggleButton.setAttribute("aria-pressed", String(showTotalRevenue));
   document.getElementById("revenueTitle").textContent = showTotalRevenue
-    ? "2. Total Net Tuition Revenue by School"
-    : "2. Net Tuition Revenue per Student by School";
+    ? "2. Total Tuition Revenue by School"
+    : "2. Tuition Revenue by School";
 
   const root = getCleanRoot("chartRevenue");
   const chart = root.container.children.push(am5xy.XYChart.new(root, {
-    panX: false, panY: false, layout: root.verticalLayout
+    panX: false, panY: false, layout: root.verticalLayout, paddingRight: 24
   }));
   const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
     min: 0,
@@ -291,7 +290,7 @@ function renderRevenueChart() {
   });
   const schoolColor = (color, target) => {
     const code = target.dataItem && target.dataItem.dataContext && target.dataItem.dataContext.school_code;
-    return code && SCHOOL_COLORS[code] ? am5.color(SCHOOL_COLORS[code]) : color;
+    return code && DB_SCHOOL_COLORS[code] ? am5.color(DB_SCHOOL_COLORS[code]) : color;
   };
   series.columns.template.adapters.add("fill", schoolColor);
   series.columns.template.adapters.add("stroke", schoolColor);
@@ -299,7 +298,7 @@ function renderRevenueChart() {
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 1: Multi-Year Growth & GPA Trajectory ---------- */
+/* ---------- CHART 1: Enrollment and GPA Trends (All Years) ---------- */
 function renderLineChart() {
   const metric = (document.querySelector('input[name="lineMetric"]:checked') || { value: "students" }).value;
   const checkedSchools = Array.from(document.querySelectorAll(".lineSchoolCb:checked")).map(cb => cb.value);
@@ -356,7 +355,7 @@ function renderLineChart() {
   axisTitle(root, yAxis, metric === "gpa" ? "Avg GPA (axis starts at 3.0)" : "Students", true);
 
   seriesKeys.forEach(key => {
-    const color = perProgram ? getProgramColor(key) : SCHOOL_COLORS[key];
+    const color = perProgram ? getProgramColor(key) : DB_SCHOOL_COLORS[key];
     const series = chart.series.push(am5xy.LineSeries.new(root, {
       name: key, xAxis, yAxis, valueYField: key, categoryXField: "year",
       stroke: am5.color(color), fill: am5.color(color),
@@ -389,7 +388,7 @@ function renderLineChart() {
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 5: Course Pass Rate by School & Year ---------- */
+/* ---------- CHART 5: Average Semester Pass Rate by School (All Years) ---------- */
 function renderPassRateHeatmap() {
   const { school } = getActiveFilters();
   const schoolsToShow = school === "ALL"
@@ -495,6 +494,7 @@ function renderResearchSharePie() {
   }).filter(item => item.value > 0);
 
   const pieRoot = getCleanRoot("chartResearchPie");
+  compactResearchLayout = document.getElementById("chartResearchPie").clientWidth < 520;
   if (pieData.length === 1) {
     pieRoot.container.children.push(am5.Label.new(pieRoot, {
       text: `All ${pieData[0].value} synthetic publications in this selection are in "${pieData[0].label}" (100% share).`,
@@ -511,10 +511,13 @@ function renderResearchSharePie() {
     return;
   }
   const pieChart = pieRoot.container.children.push(am5percent.PieChart.new(pieRoot, {
-    layout: pieRoot.horizontalLayout,
+    layout: compactResearchLayout ? pieRoot.verticalLayout : pieRoot.horizontalLayout,
     innerRadius: am5.percent(48)
   }));
-  pieChart.seriesContainer.setAll({ width: am5.percent(54), height: am5.percent(100) });
+  pieChart.seriesContainer.setAll({
+    width: am5.percent(compactResearchLayout ? 100 : 54),
+    height: am5.percent(compactResearchLayout ? 68 : 100)
+  });
   const pieSeries = pieChart.series.push(am5percent.PieSeries.new(pieRoot, {
     valueField: "value",
     categoryField: "label",
@@ -545,60 +548,102 @@ function renderResearchSharePie() {
   });
   pieSeries.data.setAll(pieData);
   const legend = pieChart.children.push(am5.Legend.new(pieRoot, {
-    width: am5.percent(46),
-    height: am5.percent(100),
+    width: am5.percent(compactResearchLayout ? 100 : 46),
+    height: am5.percent(compactResearchLayout ? 32 : 100),
     layout: pieRoot.verticalLayout,
-    centerY: am5.p50,
-    y: am5.p50,
-    marginLeft: 6
+    centerY: compactResearchLayout ? am5.p100 : am5.p50,
+    y: compactResearchLayout ? am5.p100 : am5.p50,
+    marginLeft: compactResearchLayout ? 0 : 6,
+    marginTop: compactResearchLayout ? 2 : 0
   }));
-  legend.labels.template.setAll({ fontSize: 11, maxWidth: 150, oversizedBehavior: "wrap" });
+  legend.labels.template.setAll({
+    fontSize: compactResearchLayout ? 9 : 11,
+    maxWidth: compactResearchLayout ? 280 : 150,
+    oversizedBehavior: "wrap"
+  });
   legend.valueLabels.template.setAll({ text: "{value}", fontSize: 11 });
   legend.data.setAll(pieSeries.dataItems);
   pieSeries.appear(600, 100);
 }
 
-/* ---------- CHART 6: Employment Rate by Program ---------- */
+window.addEventListener("resize", () => {
+  const chart = document.getElementById("chartResearchPie");
+  if (!chart || !DB.Research_Areas.length) return;
+  const compact = chart.clientWidth < 520;
+  if (compact !== compactResearchLayout) renderResearchSharePie();
+});
+
+/* ---------- CHART 6: Program Employment Estimate (Synthetic) ---------- */
 function renderEmploymentChart() {
   const { year, school } = getActiveFilters();
   const rows = getFilteredEnrollments(year, school);
   const sorted = [...rows].sort((a, b) => b.employment_rate - a.employment_rate);
-  const lo = sorted.length ? Math.floor(Math.min(...sorted.map(row => row.employment_rate)) - 5) : 0;
 
   const root = getCleanRoot("chartEmployment");
   const chart = root.container.children.push(am5xy.XYChart.new(root, {
     panX: false, panY: false, layout: root.verticalLayout
   }));
   const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
-    categoryField: "program_code",
+    categoryField: "program_name",
     renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 })
   }));
   yAxis.data.setAll(sorted);
+  yAxis.get("renderer").labels.template.setAll({
+    fontSize: 10, maxWidth: 190, oversizedBehavior: "wrap"
+  });
   axisTitle(root, yAxis, "Program", true);
   const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
-    min: lo,
+    min: 0,
     max: 100,
     strictMinMax: true,
     numberFormat: "#'%'",
     renderer: am5xy.AxisRendererX.new(root, {})
   }));
-  axisTitle(root, xAxis, `90-day employment rate (axis starts at ${lo}%)`, false);
+  axisTitle(root, xAxis, "Synthetic employment estimate (%)", false);
 
   const series = chart.series.push(am5xy.ColumnSeries.new(root, {
-    xAxis, yAxis, valueXField: "employment_rate", categoryYField: "program_code"
+    xAxis, yAxis, valueXField: "employment_rate", categoryYField: "program_name"
   }));
   series.columns.template.setAll({
     height: am5.percent(70),
-    tooltipText: "{program_name}: [bold]{valueX}%[/] employed within 90 days"
+    tooltipText: "{program_name}: [bold]{valueX}%[/] synthetic employment estimate"
   });
   const schoolColor = (color, target) => {
     const data = target.dataItem && target.dataItem.dataContext;
-    return data && SCHOOL_COLORS[data.school_code] ? am5.color(SCHOOL_COLORS[data.school_code]) : color;
+    return data && DB_SCHOOL_COLORS[data.school_code] ? am5.color(DB_SCHOOL_COLORS[data.school_code]) : color;
   };
   series.columns.template.adapters.add("fill", schoolColor);
   series.columns.template.adapters.add("stroke", schoolColor);
+  series.bullets.push(() => am5.Bullet.new(root, {
+    locationX: 1,
+    sprite: am5.Label.new(root, {
+      text: "{valueX.formatNumber('0.0')}%",
+      populateText: true,
+      centerY: am5.p50,
+      centerX: am5.p100,
+      dx: -6,
+      fill: am5.color("#ffffff"),
+      fontSize: 11,
+      fontWeight: "600"
+    })
+  }));
   series.data.setAll(sorted);
   chart.appear(600, 100);
+
+  const legend = document.getElementById("employmentLegend");
+  legend.innerHTML = "";
+  DB.Schools
+    .filter(item => school === "ALL" || item.code === school)
+    .forEach(item => {
+      const entry = document.createElement("span");
+      entry.className = "school-legend-item";
+      entry.title = item.name;
+      const swatch = document.createElement("span");
+      swatch.className = "school-legend-swatch";
+      swatch.style.backgroundColor = DB_SCHOOL_COLORS[item.code];
+      entry.append(swatch, document.createTextNode(item.code));
+      legend.appendChild(entry);
+    });
 }
 
 /* ---------- Master refresh ---------- */
@@ -655,7 +700,8 @@ function buildKPIs() {
       `<div class="kpi-label">${k.label}</div>` +
       `<div class="kpi-value" id="${k.id}">—</div>` +
       `<div class="kpi-delta" id="${k.delta}"></div>` +
-      (k.sub ? `<div class="kpi-delta" id="${k.id}Sub" style="color:${MUTED}"></div>` : "");
+      (k.sub ? `<div class="kpi-delta" id="${k.id}Sub" style="color:${MUTED}"></div>` : "") +
+      (k.note ? `<div class="kpi-note">${k.note}</div>` : "");
     grid.appendChild(card);
   });
 }
@@ -788,6 +834,7 @@ async function start() {
       fetch("/api/research_data").then(r => r.json()),
     ]);
     DB.Schools = schools;
+    DB.Schools.forEach(school => { DB_SCHOOL_COLORS[school.code] = school.color; });
     DB.Programs = programs;
     DB.Enrollments = enrollments;
     DB.Course_Metrics = metrics;
@@ -806,9 +853,12 @@ async function start() {
 
   document.getElementById("categoryTag").textContent = "INSTITUTIONAL ANALYTICS";
   document.getElementById("dashboardTitle").textContent = "Zewail City Institutional Analytics";
-  document.getElementById("infoTooltip").textContent = "Filters recompute the charts, KPIs, and summary. The pass-rate heatmap always shows all years; the school filter applies.";
-  document.getElementById("footerText").textContent = "All figures are synthetic demo data, not official university statistics. Research charts use synthetic publication records only. Net revenue assumes partial scholarships waive 50% of tuition; revenue is in million EGP.";
-  document.getElementById("recordCount").textContent = `${DB.Programs.length} programs · ${YEARS[0]}-${YEARS[YEARS.length - 1]}`;
+  document.getElementById("infoTooltip").textContent = "The Academic Year filter applies to the KPIs, summary, and charts 2, 3, 4, and 6. Charts 1 and 5 intentionally show all years; the School filter applies to both. All figures, including 2026, are synthetic demo data, not verified institutional results.";
+  document.getElementById("footerText").textContent = "All figures are synthetic demo data, not official university statistics. Net revenue assumes partial scholarships waive 50% of tuition; revenue is in million EGP.";
+  const schoolLabel = DB.Schools.length === 1 ? "School" : "Schools";
+  const programLabel = DB.Programs.length === 1 ? "Program" : "Programs";
+  document.getElementById("recordCount").textContent =
+    `${DB.Schools.length} ${schoolLabel} · ${DB.Programs.length} ${programLabel} · ${YEARS[0]}–${YEARS[YEARS.length - 1]}`;
 
   buildFilters();
   buildKPIs();
