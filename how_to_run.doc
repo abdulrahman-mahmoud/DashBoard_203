@@ -1,43 +1,36 @@
-HOW TO RUN — Zewail City Institutional Intelligence Dashboard (DSAI203 Fall 2026)
-
-A note on this file: this is a plain-text how-to. The project itself has no extra runner;
-only Flask + SQLite are required. Data is synthetic; not official Zewail City data.
+HOW TO RUN - Zewail City Institutional Analytics (DSAI 203)
 
 REQUIREMENTS
-- Python 3.10+ (tested on 3.14)
-- pip
-- No additional frontend libraries / no build step; amCharts 5 loads from CDN in the browser (internet needed for charts)
+- Python 3.10 or later and pip.
+- Install the project dependency with the command below; requirements.txt lists Flask.
+- Internet access is needed because amCharts 5 is loaded from its CDN.
+- The application currently runs on a local Flask development server. It is not remotely hosted.
 
-STEP 1 — Install dependencies
-    cd DashBoard_203
+FIRST-TIME SETUP
+Open PowerShell in the project root (the folder containing README.md) and run:
+
     python -m pip install -r requirements.txt
-(requirements.txt lists Flask + pandas. pandas is not required by current code; you can ignore it.
- To regenerate Dataset/zewail_dataset.xlsx you additionally need openpyxl.)
+    python backend\dashboard_db.py
 
-STEP 2 — Initialize the SQLite database (separate from app startup; safe to re-run)
-    python backend/dashboard_db.py
-This rebuilds zewail.db from Dataset/schools.csv, programs.csv, enrollments.csv, course_metrics.csv
-inside a transaction; prints integrity check. The original CSVs are NOT modified. Database is NOT dropped on normal app startup.
+The database command rebuilds zewail.db from the CSV files in Dataset. It recreates the tables and data. Run it for initial setup or when intentionally rebuilding the database; it is not run automatically by the web app. The original CSV files are read-only.
 
-STEP 3 — Run the Flask application
-    python backend/app.py
+START THE APPLICATION
+From the project root, run:
 
-STEP 4 — Open the dashboard
+    python backend\app.py
+
+Open this address in a browser:
+
     http://127.0.0.1:5000
 
-OPTIONAL ENV VARS: PORT (default 5000), HOST (default 127.0.0.1), FLASK_DEBUG=1, DASHBOARD_DB
+Keep the terminal running while using the dashboard. Stop the Flask server with Ctrl+C.
 
-ACADEMIC SCOPE (CSAI)
-CSAI = School of Computational Sciences and Artificial Intelligence. Exactly THREE CSAI programs:
-DSAI (Data Science & AI), SWD (Software Development), IT (Information Technology). CS is NOT a CSAI program.
-Totals: 4 schools, 13 programs, 78 enrollments (13 x 6 years 2021-2026), 72 course metrics. Data is synthetic.
+OPTIONAL ENVIRONMENT VARIABLES
+- PORT: server port; default 5000.
+- HOST: bind address; default 127.0.0.1.
+- FLASK_DEBUG: set to 1 to enable Flask debug mode.
+- DASHBOARD_DB: SQLite database path; default is zewail.db in the project root.
 
-READ-ONLY API
-    GET /api/schools
-    GET /api/programs
-    GET /api/enrollments?year=YYYY&school=CSAI   (school optional; ALL/empty; CSAI/ENG/SCI/BUS; year 2021-2026)
-    GET /api/course_metrics?year=YYYY&school=BUS
-Invalid year/school -> HTTP 400. Empty -> [].
+DATA AND SERVER NOTES
+The dashboard uses Flask, SQLite, HTML, CSS, JavaScript, and amCharts 5. The frontend fetches data from the Flask JSON API. All source data is synthetic demo data, not official Zewail City statistics. No remote server deployment is currently configured.
 
-SYNTHETIC DATA NOTES
-All figures synthetic. Partial scholarships waive 50% of tuition. Revenue in million EGP. No real people/faculty. Not official institutional records.

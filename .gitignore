@@ -3,3 +3,6 @@ __pycache__/
 dashboard.db-*
 *.sqlite
 *.sqlite3
+Project_Report.html
+build_project_report.py
+Screenshots
