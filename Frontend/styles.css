@@ -115,6 +115,14 @@
       font-size: 12px; color: var(--muted); text-transform: uppercase;
       letter-spacing: 0.08em; margin-bottom: 8px; font-weight: 600;
     }
+    .chart-heading {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 8px; margin-bottom: 8px;
+    }
+    .chart-heading .chart-title { flex: 1; margin: 0; }
+    .metric-toggle { flex-shrink: 0; white-space: nowrap; }
+    .metric-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    @media (max-width: 480px) { .chart-heading { flex-wrap: wrap; } }
     .chart-canvas { width: 100%; height: 280px; display: block; }
     .chart-canvas.tall { height: 340px; }
     .pass-rate-legend {
@@ -123,7 +131,7 @@
     }
     .pass-rate-legend-bar {
       width: 100%; height: 9px; border-radius: 5px;
-      background: linear-gradient(to right, #EFF6FF, #1D4ED8);
+      background: linear-gradient(to right, #3B5F9A, #1E3A8A);
     }
     .pass-rate-legend-ticks { display: flex; justify-content: space-between; width: 100%; }
     .pass-rate-legend-note { text-align: center; }

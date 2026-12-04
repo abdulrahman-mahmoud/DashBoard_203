@@ -20,8 +20,11 @@ const MUTED = "#6B7280";      // axis titles and secondary text
 const GOOD = "#4B7F6B";       // positive KPI delta
 const RISK = "#dc2626";       // negative KPI delta, academic probation
 const PROGRAM_COLORS = ["#6D28D9", "#C2410C", "#007F5F", "#A4133C", "#00509D"];
-const INTENSITY_COLORS = ["#1E3A8A", "#5878B8", "#CBD7EA"];
-const RESEARCH_AREA_COLORS = ["#005F73", "#BB3E03", "#6A4C93", "#2D6A4F", "#00509D", "#9B2226"];
+const CHART_BLUE_PALETTE = ["#CBD7EA", "#A9BEDB", "#809DC9", "#5878B8", "#3B5F9A", "#1E3A8A"];
+const INTENSITY_COLORS = [CHART_BLUE_PALETTE[5], CHART_BLUE_PALETTE[3], CHART_BLUE_PALETTE[0]];
+const HEATMAP_BLUE_RAMP = [CHART_BLUE_PALETTE[4], CHART_BLUE_PALETTE[5]];
+const RESEARCH_AREA_COLORS = [...CHART_BLUE_PALETTE].reverse();
+let showTotalRevenue = false;
 
 // KPI cards: one definition drives the card markup and the delta updates
 const KPI_DEFS = [
@@ -222,7 +225,7 @@ function renderColumnChart() {
     series.data.setAll(data);
     series.appear(600);
   }
-  // Scholarship tiers use a dedicated sequential navy ramp.
+  // Scholarship tiers use the shared chart blue palette.
   makeSeries("Full Scholarship", "full", INTENSITY_COLORS[0]);
   makeSeries("Partial Scholarship", "partial", INTENSITY_COLORS[1]);
   makeSeries("Self-Funded", "self", INTENSITY_COLORS[2]);
@@ -232,43 +235,56 @@ function renderColumnChart() {
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 2: Net Revenue per Student by School ---------- */
-function renderRevenuePerStudentChart() {
+/* ---------- CHART 2: Revenue by School ---------- */
+function renderRevenueChart() {
   const { year, school } = getActiveFilters();
   const rows = getFilteredEnrollments(year, school);
   const data = DB.Schools
     .filter(item => school === "ALL" || item.code === school)
     .map(s => {
-    const sRows = rows.filter(r => r.school_code === s.code);
-    const totalStudents = sRows.reduce((sum, row) => sum + row.total_students, 0);
-    const revenueEgp = sRows.reduce((sum, row) => sum + row.net_revenue_m_egp, 0) * 1000000;
-    return {
-      school_code: s.code,
-      revenue_per_student: totalStudents ? Math.round(revenueEgp / totalStudents) : 0
-    };
-  }).sort((a, b) => b.revenue_per_student - a.revenue_per_student);
+      const schoolRows = rows.filter(row => row.school_code === s.code);
+      const totalStudents = schoolRows.reduce((sum, row) => sum + row.total_students, 0);
+      const totalRevenueM = schoolRows.reduce((sum, row) => sum + row.net_revenue_m_egp, 0);
+      return {
+        school_code: s.code,
+        total_revenue_m_egp: totalRevenueM,
+        revenue_per_student: totalStudents ? Math.round(totalRevenueM * 1000000 / totalStudents) : 0
+      };
+    });
+  const valueField = showTotalRevenue ? "total_revenue_m_egp" : "revenue_per_student";
+  data.sort((a, b) => b[valueField] - a[valueField]);
 
-  const root = getCleanRoot("chartRevenuePerStudent");
+  const toggleButton = document.getElementById("revenueMetricToggle");
+  toggleButton.textContent = showTotalRevenue ? "Show revenue per student" : "Show total revenue";
+  toggleButton.setAttribute("aria-pressed", String(showTotalRevenue));
+
+  const root = getCleanRoot("chartRevenue");
   const chart = root.container.children.push(am5xy.XYChart.new(root, {
     panX: false, panY: false, layout: root.verticalLayout
   }));
   const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
-    min: 0, numberFormat: "#,###", renderer: am5xy.AxisRendererX.new(root, {})
+    min: 0,
+    numberFormat: showTotalRevenue ? "#,##0.0" : "#,###",
+    renderer: am5xy.AxisRendererX.new(root, {})
   }));
   const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
     categoryField: "school_code",
     renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 20 })
   }));
   yAxis.data.setAll(data);
-  axisTitle(root, xAxis, "Net tuition revenue per student (EGP)", false);
+  axisTitle(root, xAxis, showTotalRevenue
+    ? "Total net tuition revenue (million EGP)"
+    : "Net tuition revenue per student (EGP)", false);
   axisTitle(root, yAxis, "School", true);
 
   const series = chart.series.push(am5xy.ColumnSeries.new(root, {
-    xAxis, yAxis, valueXField: "revenue_per_student", categoryYField: "school_code"
+    xAxis, yAxis, valueXField: valueField, categoryYField: "school_code"
   }));
   series.columns.template.setAll({
     height: am5.percent(65),
-    tooltipText: "{school_code}: [bold]{valueX.formatNumber('#,###')} EGP/student[/]"
+    tooltipText: showTotalRevenue
+      ? "{school_code}: [bold]{valueX.formatNumber('#,##0.0')} million EGP[/] total net tuition revenue"
+      : "{school_code}: [bold]{valueX.formatNumber('#,###')} EGP/student[/]"
   });
   const schoolColor = (color, target) => {
     const code = target.dataItem && target.dataItem.dataContext && target.dataItem.dataContext.school_code;
@@ -432,8 +448,8 @@ function renderPassRateHeatmap() {
     target: series.columns.template,
     dataField: "pass_rate",
     key: "fill",
-    min: am5.color("#EFF6FF"),
-    max: am5.color("#1D4ED8"),
+    min: am5.color(HEATMAP_BLUE_RAMP[0]),
+    max: am5.color(HEATMAP_BLUE_RAMP[1]),
     minValue: 70,
     maxValue: 100
   }]);
@@ -444,12 +460,8 @@ function renderPassRateHeatmap() {
       populateText: true,
       centerX: am5.p50,
       centerY: am5.p50,
-      fontSize: 10,
-      fill: am5.color("#1F2933")
-    });
-    label.adapters.add("fill", (color, target) => {
-      const item = target.dataItem && target.dataItem.dataContext;
-      return item && item.pass_rate >= 88 ? am5.color("#ffffff") : am5.color("#1F2933");
+      fontSize: 11,
+      fill: am5.color("#ffffff")
     });
     return am5.Bullet.new(root, { sprite: label });
   });
@@ -470,11 +482,27 @@ function renderResearchSharePie() {
     return {
       label: area.name,
       value: publications ? publications.size : 0,
-      color: RESEARCH_AREA_COLORS[index % RESEARCH_AREA_COLORS.length]
+      color: RESEARCH_AREA_COLORS[index % RESEARCH_AREA_COLORS.length],
+      labelColor: index < 3 ? "#ffffff" : "#1F2933"
     };
   }).filter(item => item.value > 0);
 
   const pieRoot = getCleanRoot("chartResearchPie");
+  if (pieData.length === 1) {
+    pieRoot.container.children.push(am5.Label.new(pieRoot, {
+      text: `All ${pieData[0].value} synthetic publications in this selection are in "${pieData[0].label}" (100% share).`,
+      x: am5.p50,
+      y: am5.p50,
+      centerX: am5.p50,
+      centerY: am5.p50,
+      maxWidth: 280,
+      oversizedBehavior: "wrap",
+      textAlign: "center",
+      fontSize: 14,
+      fill: am5.color(MUTED)
+    }));
+    return;
+  }
   const pieChart = pieRoot.container.children.push(am5percent.PieChart.new(pieRoot, {
     layout: pieRoot.horizontalLayout,
     innerRadius: am5.percent(48)
@@ -492,8 +520,25 @@ function renderResearchSharePie() {
     strokeWidth: 2,
     tooltipText: "{category}: [bold]{value}[/] synthetic publications ({valuePercentTotal.formatNumber('0.0')}%)"
   });
-  pieSeries.labels.template.set("visible", false);
-  pieSeries.ticks.template.set("visible", false);
+  pieSeries.labels.template.setAll({
+    text: "{valuePercentTotal.formatNumber('0.0')}%",
+    radius: 18,
+    fontSize: 11,
+    fontWeight: "600",
+    fill: am5.color("#ffffff"),
+    textAlign: "center"
+  });
+  pieSeries.labels.template.set("visible", true);
+  pieSeries.labels.template.adapters.add("fill", (fill, target) => {
+    const item = target.dataItem && target.dataItem.dataContext;
+    return item && item.labelColor ? am5.color(item.labelColor) : fill;
+  });
+  pieSeries.ticks.template.setAll({
+    visible: true,
+    stroke: am5.color(MUTED),
+    strokeWidth: 1,
+    strokeOpacity: 0.8
+  });
   pieSeries.data.setAll(pieData);
   const legend = pieChart.children.push(am5.Legend.new(pieRoot, {
     width: am5.percent(42),
@@ -559,7 +604,7 @@ function renderAllCharts() {
   updateKPIs();
   updateSummary();
   renderColumnChart();
-  renderRevenuePerStudentChart();
+  renderRevenueChart();
   renderLineChart();
   renderPassRateHeatmap();
   renderResearchSharePie();
@@ -771,6 +816,10 @@ async function start() {
 
   // "View data tables" button, added to the header row
   document.getElementById("viewDbBtn").addEventListener("click", openDbModal);
+  document.getElementById("revenueMetricToggle").addEventListener("click", () => {
+    showTotalRevenue = !showTotalRevenue;
+    renderRevenueChart();
+  });
 
   document.getElementById("closeDbModalBtn").addEventListener("click", () => {
     document.getElementById("dbModal").classList.remove("open");

@@ -32,8 +32,8 @@ The dashboard has Academic Year and School filters, five summary KPIs, six chart
 | Card | Chart | Data shown |
 |---|---|---|
 | 1. Multi-Year Growth & GPA Trajectory | Line chart | Headcount or average GPA across 2021-2026, by school or by program within a selected school. |
-| 2. Net Revenue per Student by School | Horizontal bars | Net tuition revenue per enrolled student. |
-| 3. Publication Share by Primary Research Area | Pie chart | Synthetic publication counts grouped by primary research area. |
+| 2. Revenue by School | Horizontal bars with a toggle | Switches between net tuition revenue per student (EGP) and total net tuition revenue (million EGP). |
+| 3. Publication Share by Primary Research Area (synthetic) | Pie chart | Synthetic publication counts grouped by primary research area. |
 | 4. 100% Stacked Funding Mix by School | Stacked columns | Each school's full-scholarship, partial-scholarship, and self-funded enrollment shares. |
 | 5. Course Pass Rate by School & Year | Heatmap | Average of Fall, Spring, and Summer pass rates; fixed 70-100% color scale. All years remain visible, and the School filter applies. |
 | 6. Employment Rate by Program | Horizontal bars | 90-day employment rate for each program. |
