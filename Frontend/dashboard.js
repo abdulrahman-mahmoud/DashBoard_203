@@ -1,24 +1,27 @@
 /* =========================================================================
    Zewail City Institutional Analytics — dashboard
-   Data is loaded from the Flask API at startup (4 tables). No hardcoded data.
+   Data is loaded from the Flask API at startup. No hardcoded chart data.
    ========================================================================= */
 
-const DB = { Schools: [], Programs: [], Enrollments: [], Course_Metrics: [] };
+const DB = {
+  Schools: [], Programs: [], Enrollments: [], Course_Metrics: [],
+  Research_Publications: [], Research_Areas: [], Publication_Schools: [], Publication_Areas: []
+};
 let YEARS = []; // academic years, filled from the loaded data
 
 // One color per school, used by every chart that shows schools
 const SCHOOL_COLORS = {
   CSAI: "#3B5998",
-  ENG: "#4B7F6B",
+  ENG: "#008C95",
   SCI: "#D99B26",
-  BUS: "#6B7280"
+  BUS: "#8B5E83"
 };
 const MUTED = "#6B7280";      // axis titles and secondary text
 const GOOD = "#4B7F6B";       // positive KPI delta
 const RISK = "#dc2626";       // negative KPI delta, academic probation
-const HEAT_MIN = "#E5E7EB";   // heatmap low end
-const HEAT_MAX = "#3B5998";   // heatmap high end
-const PROGRAM_TINTS = ["#1e3a8a", "#3B5998", "#5b7ab8", "#8fa8d0", "#c2d0e8"]; // blue ramp for program slices
+const PROGRAM_COLORS = ["#6D28D9", "#C2410C", "#007F5F", "#A4133C", "#00509D"];
+const INTENSITY_COLORS = ["#1E3A8A", "#5878B8", "#CBD7EA"];
+const RESEARCH_AREA_COLORS = ["#005F73", "#BB3E03", "#6A4C93", "#2D6A4F", "#00509D", "#9B2226"];
 
 // KPI cards: one definition drives the card markup and the delta updates
 const KPI_DEFS = [
@@ -44,6 +47,55 @@ function getFilteredEnrollments(year, school) {
   return DB.Enrollments.filter(r =>
     r.year === year && (school === "ALL" || r.school_code === school)
   );
+}
+
+function getResearchFacts() {
+  const schoolsByPublication = new Map();
+  DB.Publication_Schools.forEach(link => {
+    if (!schoolsByPublication.has(link.publication_id)) schoolsByPublication.set(link.publication_id, []);
+    schoolsByPublication.get(link.publication_id).push(link);
+  });
+  const areasByPublication = new Map();
+  DB.Publication_Areas.forEach(link => {
+    if (!areasByPublication.has(link.publication_id)) areasByPublication.set(link.publication_id, []);
+    areasByPublication.get(link.publication_id).push(link);
+  });
+  const areasById = new Map(DB.Research_Areas.map(area => [area.research_area_id, area]));
+  const facts = [];
+
+  DB.Research_Publications.forEach(publication => {
+    const schoolLinks = schoolsByPublication.get(publication.publication_id) || [];
+    const areaLinks = areasByPublication.get(publication.publication_id) || [];
+    schoolLinks.forEach(schoolLink => areaLinks.forEach(areaLink => {
+      const area = areasById.get(areaLink.research_area_id);
+      facts.push({
+        publication_id: publication.publication_id,
+        publication_year: publication.publication_year,
+        school_code: schoolLink.school_code,
+        school_is_primary: schoolLink.is_primary,
+        research_area_id: areaLink.research_area_id,
+        research_area: area.name,
+        area_is_primary: areaLink.is_primary,
+        data_status: publication.data_status
+      });
+    }));
+  });
+  return facts;
+}
+
+function countUniqueResearchPublications(rows, keyForRow) {
+  const grouped = new Map();
+  rows.forEach(row => {
+    const key = keyForRow(row);
+    if (!grouped.has(key)) grouped.set(key, new Set());
+    grouped.get(key).add(row.publication_id);
+  });
+  return grouped;
+}
+
+function getProgramColor(code) {
+  const index = DB.Programs.findIndex(p => p.code === code);
+  return PROGRAM_COLORS[Math.max(index, 0) % PROGRAM_COLORS.length];
 }
 
 // Adds a muted axis title; vertical titles go on the left axis
@@ -131,20 +183,19 @@ function getCleanRoot(divId) {
   return root;
 }
 
-/* ---------- CHART 4: Enrollment by School & Scholarship Tier ---------- */
+/* ---------- CHART 4: 100% Stacked Funding Mix by School ---------- */
 function renderColumnChart() {
   const { year, school } = getActiveFilters();
-  const mode = (document.querySelector('input[name="colMode"]:checked') || { value: "clustered" }).value;
-  const isStacked = mode === "stacked";
   const rows = getFilteredEnrollments(year, school);
   const schoolsToShow = school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school);
   const data = schoolsToShow.map(s => {
     const sRows = rows.filter(r => r.school_code === s.code);
+    const total = sRows.reduce((sum, row) => sum + row.total_students, 0);
     return {
       school: s.code,
-      full: sRows.reduce((a, b) => a + b.full_scholarship, 0),
-      partial: sRows.reduce((a, b) => a + b.partial_scholarship, 0),
-      self: sRows.reduce((a, b) => a + b.self_funded, 0)
+      full: total ? sRows.reduce((sum, row) => sum + row.full_scholarship, 0) / total * 100 : 0,
+      partial: total ? sRows.reduce((sum, row) => sum + row.partial_scholarship, 0) / total * 100 : 0,
+      self: total ? sRows.reduce((sum, row) => sum + row.self_funded, 0) / total * 100 : 0
     };
   });
 
@@ -153,72 +204,80 @@ function renderColumnChart() {
   const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "school", renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }) }));
   xAxis.data.setAll(data);
   axisTitle(root, xAxis, "School", false);
-  const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, { min: 0, renderer: am5xy.AxisRendererY.new(root, {}) }));
-  axisTitle(root, yAxis, "Students", true);
+  const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
+    min: 0, max: 100, strictMinMax: true, numberFormat: "#'%'",
+    renderer: am5xy.AxisRendererY.new(root, {})
+  }));
+  axisTitle(root, yAxis, "Share of enrolled students", true);
 
   function makeSeries(name, field, colorHex) {
     const series = chart.series.push(am5xy.ColumnSeries.new(root, {
       name, xAxis, yAxis, valueYField: field, categoryXField: "school",
-      stacked: isStacked, fill: am5.color(colorHex), stroke: am5.color(colorHex)
+      stacked: true, fill: am5.color(colorHex), stroke: am5.color(colorHex)
     }));
     series.columns.template.setAll({
-      tooltipText: "{name} ({categoryX}): [bold]{valueY}[/] students",
-      cornerRadiusTL: isStacked ? 0 : 4, cornerRadiusTR: isStacked ? 0 : 4,
+      tooltipText: "{name} ({categoryX}): [bold]{valueY.formatNumber('0.0')}%[/] of students",
       width: am5.percent(72)
     });
     series.data.setAll(data);
     series.appear(600);
   }
-  // Tint ramp of the primary blue: full = dark, partial = mid, self-funded = light
-  makeSeries("Full Scholarship", "full", "#1e3a8a");
-  makeSeries("Partial Scholarship", "partial", "#3B5998");
-  makeSeries("Self-Funded", "self", "#9db4d8");
+  // Scholarship tiers use a dedicated sequential navy ramp.
+  makeSeries("Full Scholarship", "full", INTENSITY_COLORS[0]);
+  makeSeries("Partial Scholarship", "partial", INTENSITY_COLORS[1]);
+  makeSeries("Self-Funded", "self", INTENSITY_COLORS[2]);
 
   const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 8 }));
   legend.data.setAll(chart.series.values);
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 2: University Share by School ---------- */
-function renderDonutChart() {
+/* ---------- CHART 2: Net Revenue per Student by School ---------- */
+function renderRevenuePerStudentChart() {
   const { year, school } = getActiveFilters();
-  const metric = (document.querySelector('input[name="donutMetric"]:checked') || { value: "revenue" }).value;
   const rows = getFilteredEnrollments(year, school);
+  const data = DB.Schools
+    .filter(item => school === "ALL" || item.code === school)
+    .map(s => {
+    const sRows = rows.filter(r => r.school_code === s.code);
+    const totalStudents = sRows.reduce((sum, row) => sum + row.total_students, 0);
+    const revenueEgp = sRows.reduce((sum, row) => sum + row.net_revenue_m_egp, 0) * 1000000;
+    return {
+      school_code: s.code,
+      revenue_per_student: totalStudents ? Math.round(revenueEgp / totalStudents) : 0
+    };
+  }).sort((a, b) => b.revenue_per_student - a.revenue_per_student);
 
-  // All schools: one slice per school. One school: one slice per program.
-  let data = [];
-  if (school === "ALL") {
-    data = DB.Schools.map(s => {
-      const sRows = rows.filter(r => r.school_code === s.code);
-      const val = metric === "students"
-        ? sRows.reduce((a, b) => a + b.total_students, 0)
-        : Number(sRows.reduce((a, b) => a + b.net_revenue_m_egp, 0).toFixed(2));
-      return { label: s.code, value: val, color: SCHOOL_COLORS[s.code] };
-    });
-  } else {
-    data = rows.map((r, idx) => ({
-      label: r.program_code,
-      value: metric === "students" ? r.total_students : r.net_revenue_m_egp,
-      color: PROGRAM_TINTS[idx % PROGRAM_TINTS.length]
-    }));
-  }
+  const root = getCleanRoot("chartRevenuePerStudent");
+  const chart = root.container.children.push(am5xy.XYChart.new(root, {
+    panX: false, panY: false, layout: root.verticalLayout
+  }));
+  const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
+    min: 0, numberFormat: "#,###", renderer: am5xy.AxisRendererX.new(root, {})
+  }));
+  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
+    categoryField: "school_code",
+    renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 20 })
+  }));
+  yAxis.data.setAll(data);
+  axisTitle(root, xAxis, "Net tuition revenue per student (EGP)", false);
+  axisTitle(root, yAxis, "School", true);
 
-  const root = getCleanRoot("chartDonut");
-  const chart = root.container.children.push(am5percent.PieChart.new(root, { layout: root.verticalLayout, innerRadius: am5.percent(55) }));
-  const series = chart.series.push(am5percent.PieSeries.new(root, { valueField: "value", categoryField: "label" }));
-  series.set("colors", am5.ColorSet.new(root, { colors: data.map(d => am5.color(d.color)) }));
-  series.slices.template.setAll({
-    stroke: am5.color("#ffffff"), strokeWidth: 2,
-    tooltipText: metric === "students"
-      ? "{category}: [bold]{value}[/] students ({valuePercentTotal.formatNumber('0.0')}%)"
-      : "{category}: [bold]{value}M EGP[/] ({valuePercentTotal.formatNumber('0.0')}%)"
+  const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+    xAxis, yAxis, valueXField: "revenue_per_student", categoryYField: "school_code"
+  }));
+  series.columns.template.setAll({
+    height: am5.percent(65),
+    tooltipText: "{school_code}: [bold]{valueX.formatNumber('#,###')} EGP/student[/]"
   });
-  // outside labels with category + percent; no duplicate slice text; legend hidden
-  series.labels.template.setAll({ text: "{category}\n{valuePercentTotal.formatNumber('0.0')}%" });
-  series.labels.template.set("visible", true);
-  series.ticks.template.set("visible", true);
+  const schoolColor = (color, target) => {
+    const code = target.dataItem && target.dataItem.dataContext && target.dataItem.dataContext.school_code;
+    return code && SCHOOL_COLORS[code] ? am5.color(SCHOOL_COLORS[code]) : color;
+  };
+  series.columns.template.adapters.add("fill", schoolColor);
+  series.columns.template.adapters.add("stroke", schoolColor);
   series.data.setAll(data);
-  series.appear(600, 100);
+  chart.appear(600, 100);
 }
 
 /* ---------- CHART 1: Multi-Year Growth & GPA Trajectory ---------- */
@@ -227,6 +286,9 @@ function renderLineChart() {
   const checkedSchools = Array.from(document.querySelectorAll(".lineSchoolCb:checked")).map(cb => cb.value);
   const { school } = getActiveFilters();
   const perProgram = school !== "ALL"; // school selected -> break down into its programs
+  document.querySelectorAll(".lineSchoolCb").forEach(cb => {
+    cb.closest(".pill").style.display = perProgram ? "none" : "";
+  });
 
   let seriesKeys;
   if (perProgram) {
@@ -274,9 +336,8 @@ function renderLineChart() {
   }));
   axisTitle(root, yAxis, metric === "gpa" ? "Avg GPA (axis starts at 3.0)" : "Students", true);
 
-  const PROGRAM_COLORS = ["#1e3a8a", "#5b7ab8", "#8fa8d0", "#c2d0e8", "#3B5998", "#a8bcd8"];
-  seriesKeys.forEach((key, idx) => {
-    const color = perProgram ? PROGRAM_COLORS[idx % PROGRAM_COLORS.length] : SCHOOL_COLORS[key];
+  seriesKeys.forEach(key => {
+    const color = perProgram ? getProgramColor(key) : SCHOOL_COLORS[key];
     const series = chart.series.push(am5xy.LineSeries.new(root, {
       name: key, xAxis, yAxis, valueYField: key, categoryXField: "year",
       stroke: am5.color(color), fill: am5.color(color),
@@ -303,149 +364,205 @@ function renderLineChart() {
   });
 
   chart.set("cursor", am5xy.XYCursor.new(root, { behavior: "none" }));
-  // legend for chart 1 (school colors; per-program view uses program tints)
+  // legend for chart 1 (school colors; per-program view uses categorical colors)
   const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 4 }));
   legend.data.setAll(chart.series.values);
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 5: Course Pass Rate Heatmap ---------- */
-function renderHeatmapChart() {
-  const { year, school } = getActiveFilters();
-  const filtered = DB.Course_Metrics.filter(m =>
-    m.year === year && (school === "ALL" || m.school_code === school)
-  );
+/* ---------- CHART 5: Course Pass Rate by School & Year ---------- */
+function renderPassRateHeatmap() {
+  const { school } = getActiveFilters();
+  const schoolsToShow = school === "ALL"
+    ? DB.Schools
+    : DB.Schools.filter(s => s.code === school);
+  const semesterAverages = new Map();
+  DB.Course_Metrics
+    .filter(metric => school === "ALL" || metric.school_code === school)
+    .forEach(metric => {
+      const key = `${metric.school_code}|${metric.year}`;
+      const aggregate = semesterAverages.get(key) || { total: 0, count: 0 };
+      aggregate.total += metric.pass_rate;
+      aggregate.count += 1;
+      semesterAverages.set(key, aggregate);
+    });
+  const years = YEARS.map(String);
+  const data = schoolsToShow.flatMap(schoolData => years.map(year => {
+    const aggregate = semesterAverages.get(`${schoolData.code}|${year}`);
+    return {
+      school_code: schoolData.code,
+      year,
+      pass_rate: aggregate ? Number((aggregate.total / aggregate.count).toFixed(1)) : 0
+    };
+  }));
 
-  const root = getCleanRoot("chartHeatmap");
-  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
-  const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "semester", renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }) }));
-  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "school_code", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 20 }) }));
+  const root = getCleanRoot("chartPassRate");
+  const chart = root.container.children.push(am5xy.XYChart.new(root, {
+    panX: false, panY: false, layout: root.verticalLayout
+  }));
+  const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root, {
+    categoryField: "year",
+    renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 28 })
+  }));
+  xAxis.data.setAll(years.map(year => ({ year })));
+  axisTitle(root, xAxis, "Academic Year", false);
+  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
+    categoryField: "school_code",
+    renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 24 })
+  }));
+  yAxis.data.setAll(schoolsToShow.map(item => ({ school_code: item.code })));
+  axisTitle(root, yAxis, "School", true);
 
   const series = chart.series.push(am5xy.ColumnSeries.new(root, {
-    calculateAggregates: true, stroke: am5.color("#ffffff"), clustered: false,
-    xAxis, yAxis, categoryXField: "semester", categoryYField: "school_code", valueField: "pass_rate"
+    xAxis,
+    yAxis,
+    categoryXField: "year",
+    categoryYField: "school_code",
+    valueField: "pass_rate",
+    calculateAggregates: true
   }));
   series.columns.template.setAll({
-    tooltipText: "{categoryY} ({categoryX} " + year + "): [bold]{value}%[/] Pass Rate",
-    strokeOpacity: 1, strokeWidth: 2, width: am5.percent(100), height: am5.percent(100),
-    cornerRadiusTL: 6, cornerRadiusTR: 6, cornerRadiusBL: 6, cornerRadiusBR: 6
+    width: am5.percent(92),
+    height: am5.percent(88),
+    stroke: am5.color("#ffffff"),
+    strokeWidth: 2,
+    tooltipText: "{school_code} ({year}): [bold]{value.formatNumber('0.0')}%[/] average semester pass rate"
   });
-  // data-scaled min/max (not hard-coded 0-100 bounds)
-  const vals = filtered.map(m => m.pass_rate);
-  const minVal = vals.length ? Math.min(...vals) : 0;
-  const maxVal = vals.length ? Math.max(...vals) : 100;
   series.set("heatRules", [{
     target: series.columns.template,
-    min: am5.color(HEAT_MIN), max: am5.color(HEAT_MAX),
-    dataField: "value", key: "fill"
+    dataField: "pass_rate",
+    key: "fill",
+    min: am5.color("#EFF6FF"),
+    max: am5.color("#1D4ED8"),
+    minValue: 70,
+    maxValue: 100
   }]);
-  // legend ends reflect the actual data range
-  const loLabel = vals.length ? `${minVal}% (Risk)` : "72% (Risk)";
-  const hiLabel = vals.length ? `${maxVal}% (Strong)` : "98% (Strong)";
-  // red stroke only on cells with value <= 80 (nothing else stroked red)
-  series.columns.template.adapters.add("stroke", (stroke, target) => {
-    const v = target.dataItem && target.dataItem.get("value");
-    if (v != null && v <= 80) return am5.color("#dc2626");
-    return stroke;
-  });
-  series.bullets.push(() => am5.Bullet.new(root, {
-    sprite: am5.Label.new(root, {
-      text: "{value}%", centerX: am5.p50, centerY: am5.p50, populateText: true,
-      fontWeight: "700", fontSize: 12, fill: am5.color("#1F2933")
-    })
-  }));
-
-  xAxis.data.setAll([{ semester: "Fall" }, { semester: "Spring" }, { semester: "Summer" }]);
-  const yCats = (school === "ALL" ? DB.Schools : DB.Schools.filter(s => s.code === school))
-    .map(s => ({ school_code: s.code }));
-  yAxis.data.setAll(yCats);
-  series.data.setAll(filtered);
-
-  const heatLegend = chart.children.push(am5.HeatLegend.new(root, {
-    orientation: "horizontal",
-    startColor: am5.color(HEAT_MIN), endColor: am5.color(HEAT_MAX),
-    startText: loLabel, endText: hiLabel, stepCount: 5, marginTop: 12
-  }));
-  heatLegend.startLabel.setAll({ fontSize: 11, fill: am5.color(MUTED) });
-  heatLegend.endLabel.setAll({ fontSize: 11, fill: am5.color(MUTED) });
-  chart.appear(600, 100);
-}
-
-/* ---------- CHART 6: Academic Standing Breakdown ---------- */
-function renderStandingChart() {
-  const { year, school } = getActiveFilters();
-  const rows = getFilteredEnrollments(year, school);
-
-  const root = getCleanRoot("chartStanding");
-  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
-
-  // sort data before setAll (highest probation share first)
-  const sorted = [...rows].sort((a, b) =>
-    (b.probation_count / (b.total_students || 1)) - (a.probation_count / (a.total_students || 1)));
-  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "program_code", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 }) }));
-  yAxis.data.setAll(sorted);
-  axisTitle(root, yAxis, "Program", true);
-  const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, { min: 0, max: 100, strictMinMax: true, calculateTotals: true, numberFormat: "#'%'", renderer: am5xy.AxisRendererX.new(root, {}) }));
-  axisTitle(root, xAxis, "Share of students", false);
-
-  function addStandingSeries(name, field, colorHex) {
-    const series = chart.series.push(am5xy.ColumnSeries.new(root, {
-      name, stacked: true, xAxis, yAxis, valueXField: field,
-      valueXShow: "valueXTotalPercent", categoryYField: "program_code",
-      fill: am5.color(colorHex), stroke: am5.color(colorHex)
-    }));
-    series.columns.template.setAll({
-      tooltipText: "{program_name} — {name}: [bold]{valueXTotalPercent.formatNumber('0.0')}%[/] ({valueX} students)",
-      height: am5.percent(80) // bar thickness
+  series.data.setAll(data);
+  series.bullets.push(() => {
+    const label = am5.Label.new(root, {
+      text: "{pass_rate.formatNumber('0')}%",
+      populateText: true,
+      centerX: am5.p50,
+      centerY: am5.p50,
+      fontSize: 10,
+      fill: am5.color("#1F2933")
     });
-    series.data.setAll(sorted);
-    series.appear(600);
-  }
-  // Blue tints for honors / good standing; red accent for probation
-  addStandingSeries("Dean's Honors", "honors_count", "#1e3a8a");
-  addStandingSeries("Good Standing", "good_standing_count", "#9db4d8");
-  addStandingSeries("Academic Probation", "probation_count", RISK);
-
-  const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50, marginTop: 4 }));
-  legend.data.setAll(chart.series.values);
+    label.adapters.add("fill", (color, target) => {
+      const item = target.dataItem && target.dataItem.dataContext;
+      return item && item.pass_rate >= 88 ? am5.color("#ffffff") : am5.color("#1F2933");
+    });
+    return am5.Bullet.new(root, { sprite: label });
+  });
   chart.appear(600, 100);
 }
 
-/* ---------- CHART 3: Employment Rate by Program ---------- */
+/* ---------- CHART 3: Publication Share by Primary Research Area ---------- */
+function renderResearchSharePie() {
+  const { year, school } = getActiveFilters();
+  const filtered = getResearchFacts().filter(row =>
+    row.publication_year === year && (school === "ALL" || row.school_code === school)
+  );
+  const areas = [...DB.Research_Areas].sort((a, b) => a.research_area_id.localeCompare(b.research_area_id));
+  const primaryAreas = filtered.filter(row => row.area_is_primary);
+  const areaCounts = countUniqueResearchPublications(primaryAreas, row => row.research_area_id);
+  const pieData = areas.map((area, index) => {
+    const publications = areaCounts.get(area.research_area_id);
+    return {
+      label: area.name,
+      value: publications ? publications.size : 0,
+      color: RESEARCH_AREA_COLORS[index % RESEARCH_AREA_COLORS.length]
+    };
+  }).filter(item => item.value > 0);
+
+  const pieRoot = getCleanRoot("chartResearchPie");
+  const pieChart = pieRoot.container.children.push(am5percent.PieChart.new(pieRoot, {
+    layout: pieRoot.horizontalLayout,
+    innerRadius: am5.percent(48)
+  }));
+  pieChart.seriesContainer.setAll({ width: am5.percent(58), height: am5.percent(100) });
+  const pieSeries = pieChart.series.push(am5percent.PieSeries.new(pieRoot, {
+    valueField: "value",
+    categoryField: "label"
+  }));
+  pieSeries.set("colors", am5.ColorSet.new(pieRoot, {
+    colors: pieData.map(item => am5.color(item.color))
+  }));
+  pieSeries.slices.template.setAll({
+    stroke: am5.color("#ffffff"),
+    strokeWidth: 2,
+    tooltipText: "{category}: [bold]{value}[/] synthetic publications ({valuePercentTotal.formatNumber('0.0')}%)"
+  });
+  pieSeries.labels.template.set("visible", false);
+  pieSeries.ticks.template.set("visible", false);
+  pieSeries.data.setAll(pieData);
+  const legend = pieChart.children.push(am5.Legend.new(pieRoot, {
+    width: am5.percent(42),
+    height: am5.percent(100),
+    layout: pieRoot.verticalLayout,
+    centerY: am5.p50,
+    y: am5.p50,
+    marginLeft: 6
+  }));
+  legend.labels.template.setAll({ fontSize: 9, maxWidth: 170, oversizedBehavior: "wrap" });
+  legend.valueLabels.template.setAll({ text: "{value}", fontSize: 9 });
+  legend.data.setAll(pieSeries.dataItems);
+  pieSeries.appear(600, 100);
+}
+
+/* ---------- CHART 6: Employment Rate by Program ---------- */
 function renderEmploymentChart() {
   const { year, school } = getActiveFilters();
   const rows = getFilteredEnrollments(year, school);
   const sorted = [...rows].sort((a, b) => b.employment_rate - a.employment_rate);
-  const lo = sorted.length ? Math.floor(Math.min(...sorted.map(r => r.employment_rate)) - 5) : 0;
+  const lo = sorted.length ? Math.floor(Math.min(...sorted.map(row => row.employment_rate)) - 5) : 0;
 
-  const root = getCleanRoot("chartHierarchy"); // same div id, no HTML change needed
-  const chart = root.container.children.push(am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout }));
-  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, { categoryField: "program_code", renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 }) }));
+  const root = getCleanRoot("chartEmployment");
+  const chart = root.container.children.push(am5xy.XYChart.new(root, {
+    panX: false, panY: false, layout: root.verticalLayout
+  }));
+  const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root, {
+    categoryField: "program_code",
+    renderer: am5xy.AxisRendererY.new(root, { inversed: true, minGridDistance: 16 })
+  }));
   yAxis.data.setAll(sorted);
   axisTitle(root, yAxis, "Program", true);
-  const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, { min: lo, max: 100, strictMinMax: true, numberFormat: "#'%'", renderer: am5xy.AxisRendererX.new(root, {}) }));
+  const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root, {
+    min: lo,
+    max: 100,
+    strictMinMax: true,
+    numberFormat: "#'%'",
+    renderer: am5xy.AxisRendererX.new(root, {})
+  }));
   axisTitle(root, xAxis, `90-day employment rate (axis starts at ${lo}%)`, false);
 
-  const series = chart.series.push(am5xy.ColumnSeries.new(root, { xAxis, yAxis, valueXField: "employment_rate", categoryYField: "program_code" }));
-  series.columns.template.setAll({ height: am5.percent(70), tooltipText: "{program_name}: [bold]{valueX}%[/] employed within 90 days" });
-  const byCode = (c, t) => { const d = t.dataItem && t.dataItem.dataContext; return d && SCHOOL_COLORS[d.school_code] ? am5.color(SCHOOL_COLORS[d.school_code]) : c; };
-  series.columns.template.adapters.add("fill", byCode);
-  series.columns.template.adapters.add("stroke", byCode);
+  const series = chart.series.push(am5xy.ColumnSeries.new(root, {
+    xAxis, yAxis, valueXField: "employment_rate", categoryYField: "program_code"
+  }));
+  series.columns.template.setAll({
+    height: am5.percent(70),
+    tooltipText: "{program_name}: [bold]{valueX}%[/] employed within 90 days"
+  });
+  const schoolColor = (color, target) => {
+    const data = target.dataItem && target.dataItem.dataContext;
+    return data && SCHOOL_COLORS[data.school_code] ? am5.color(SCHOOL_COLORS[data.school_code]) : color;
+  };
+  series.columns.template.adapters.add("fill", schoolColor);
+  series.columns.template.adapters.add("stroke", schoolColor);
   series.data.setAll(sorted);
   chart.appear(600, 100);
 }
 
 /* ---------- Master refresh ---------- */
 
-// Re-renders the KPIs, the summary and all six charts for the current filters
+// Re-renders the KPIs, the summary and all charts for the current filters
 function renderAllCharts() {
   updateKPIs();
   updateSummary();
   renderColumnChart();
-  renderDonutChart();
+  renderRevenuePerStudentChart();
   renderLineChart();
-  renderHeatmapChart();
-  renderStandingChart();
+  renderPassRateHeatmap();
+  renderResearchSharePie();
   renderEmploymentChart();
 }
 
@@ -511,16 +628,8 @@ function addPill(container, type, name, value, label, checked, onChange) {
   container.appendChild(lab);
 }
 
-// Builds the toggles for charts 1, 2 and 3
+// Builds the toggles for chart 1
 function buildControls() {
-  const c1 = document.getElementById("ctrl1");
-  c1.innerHTML = "";
-  addPill(c1, "radio", "colMode", "clustered", "Clustered", true, renderColumnChart);
-  addPill(c1, "radio", "colMode", "stacked", "Stacked", false, renderColumnChart);
-
-  const c2 = document.getElementById("ctrl2");
-  c2.innerHTML = "";
-  addPill(c2, "radio", "donutMetric", "revenue", "Revenue (M EGP)", true, renderDonutChart);
   const c3 = document.getElementById("ctrl3");
   c3.innerHTML = "";
   DB.Schools.forEach(s => addPill(c3, "checkbox", null, s.code, s.code, true, renderLineChart));
@@ -540,9 +649,26 @@ function escapeHtml(v) {
 // currently-selected filters applied to row-level tables (not Schools/Programs)
 function filteredTable(tableName) {
   const rows = DB[tableName] || [];
-  if (tableName !== "Enrollments" && tableName !== "Course_Metrics") return rows;
   const { year, school } = getActiveFilters();
-  return rows.filter(r => r.year === year && (school === "ALL" || r.school_code === school));
+  if (tableName === "Enrollments" || tableName === "Course_Metrics") {
+    return rows.filter(r => r.year === year && (school === "ALL" || r.school_code === school));
+  }
+  if (tableName === "Research_Areas") return rows;
+  if (["Research_Publications", "Publication_Schools", "Publication_Areas"].includes(tableName)) {
+    const publicationIds = new Set(getResearchFacts()
+      .filter(row => row.publication_year === year && (school === "ALL" || row.school_code === school))
+      .map(row => row.publication_id));
+    if (tableName === "Research_Publications") {
+      return rows.filter(row => row.publication_year === year && publicationIds.has(row.publication_id));
+    }
+    if (tableName === "Publication_Schools") {
+      return rows.filter(row =>
+        publicationIds.has(row.publication_id) && (school === "ALL" || row.school_code === school)
+      );
+    }
+    return rows.filter(row => publicationIds.has(row.publication_id));
+  }
+  return rows;
 }
 function renderDbTable(tableName) {
   activeTableName = tableName;
@@ -562,7 +688,16 @@ function renderDbTable(tableName) {
   container.innerHTML = html;
   updateTabCounts();
 }
-const TABLE_LABELS = { Schools: "Schools", Programs: "Programs", Enrollments: "Enrollments", Course_Metrics: "Course_Metrics" };
+const TABLE_LABELS = {
+  Schools: "Schools",
+  Programs: "Programs",
+  Enrollments: "Enrollments",
+  Course_Metrics: "Course_Metrics",
+  Research_Publications: "Research Publications",
+  Research_Areas: "Research Areas",
+  Publication_Schools: "Publication Schools",
+  Publication_Areas: "Publication Areas"
+};
 function updateTabCounts() {
   document.querySelectorAll(".tab-btn").forEach(btn => {
     const t = btn.dataset.table;
@@ -593,19 +728,24 @@ function exportCsv() {
 
 /* ---------- Init ---------- */
 
-// Loads the 4 tables from Flask, builds the UI, then renders
+// Loads the dashboard tables from Flask, builds the UI, then renders
 async function start() {
   try {
-    const [schools, programs, enrollments, metrics] = await Promise.all([
+    const [schools, programs, enrollments, metrics, researchData] = await Promise.all([
       fetch("/api/schools").then(r => r.json()),
       fetch("/api/programs").then(r => r.json()),
       fetch("/api/enrollments").then(r => r.json()),
       fetch("/api/course_metrics").then(r => r.json()),
+      fetch("/api/research_data").then(r => r.json()),
     ]);
     DB.Schools = schools;
     DB.Programs = programs;
     DB.Enrollments = enrollments;
     DB.Course_Metrics = metrics;
+    DB.Research_Publications = researchData.Research_Publications;
+    DB.Research_Areas = researchData.Research_Areas;
+    DB.Publication_Schools = researchData.Publication_Schools;
+    DB.Publication_Areas = researchData.Publication_Areas;
   } catch (e) {
     const box = document.getElementById("errorBox");
     box.style.display = "block";
@@ -617,8 +757,8 @@ async function start() {
 
   document.getElementById("categoryTag").textContent = "INSTITUTIONAL ANALYTICS";
   document.getElementById("dashboardTitle").textContent = "Zewail City Institutional Analytics";
-  document.getElementById("infoTooltip").textContent = "Filters recompute every chart, KPI, and the summary sentence instantly. All figures reflect the currently filtered rows.";
-  document.getElementById("footerText").textContent = "Synthetic data created for this project. Net revenue assumes partial scholarships waive 50% of tuition. Revenue in million EGP.";
+  document.getElementById("infoTooltip").textContent = "Filters recompute the charts, KPIs, and summary. The pass-rate heatmap always shows all years; the school filter applies.";
+  document.getElementById("footerText").textContent = "All figures are synthetic demo data, not official university statistics. Research charts use synthetic publication records only. Net revenue assumes partial scholarships waive 50% of tuition; revenue is in million EGP.";
   document.getElementById("recordCount").textContent = `${DB.Programs.length} programs · ${YEARS[0]}-${YEARS[YEARS.length - 1]}`;
 
   buildFilters();

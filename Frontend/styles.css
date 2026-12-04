@@ -117,7 +117,16 @@
     }
     .chart-canvas { width: 100%; height: 280px; display: block; }
     .chart-canvas.tall { height: 340px; }
-
+    .pass-rate-legend {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      margin: 0 auto 2px; width: min(100%, 280px); color: var(--muted); font-size: 9px;
+    }
+    .pass-rate-legend-bar {
+      width: 100%; height: 9px; border-radius: 5px;
+      background: linear-gradient(to right, #EFF6FF, #1D4ED8);
+    }
+    .pass-rate-legend-ticks { display: flex; justify-content: space-between; width: 100%; }
+    .pass-rate-legend-note { text-align: center; }
     .card-controls {
       display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
       margin-bottom: 8px;

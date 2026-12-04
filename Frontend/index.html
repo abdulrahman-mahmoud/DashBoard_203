@@ -49,26 +49,31 @@
         <div id="chartLine" class="chart-canvas tall2"></div>
       </div>
       <div class="chart-card span-1" id="card2">
-        <div class="chart-title">2. University Share by School</div>
-        <div class="card-controls" id="ctrl2"></div>
-        <div id="chartDonut" class="chart-canvas"></div>
+        <div class="chart-title">2. Net Revenue per Student by School</div>
+        <div id="chartRevenuePerStudent" class="chart-canvas"></div>
       </div>
       <div class="chart-card span-1 tall" id="card3">
-        <div class="chart-title">3. Employment Rate by Program</div>
-        <div id="chartHierarchy" class="chart-canvas tall"></div>
+        <div class="chart-title">3. Publication Share by Primary Research Area</div>
+        <div id="chartResearchPie" class="chart-canvas tall"></div>
       </div>
       <div class="chart-card span-1" id="card4">
-        <div class="chart-title">4. Enrollment by School &amp; Scholarship Tier</div>
-        <div class="card-controls" id="ctrl1"></div>
+        <div class="chart-title">4. 100% Stacked Funding Mix by School</div>
         <div id="chartColumn" class="chart-canvas"></div>
       </div>
       <div class="chart-card span-1" id="card5">
-        <div class="chart-title">5. Course Pass Rate Heatmap (School × Semester)</div>
-        <div id="chartHeatmap" class="chart-canvas"></div>
+        <div class="chart-title">5. Course Pass Rate by School &amp; Year</div>
+        <div class="pass-rate-legend" role="img" aria-label="Pass rate color scale from 70 percent to 100 percent">
+          <div class="pass-rate-legend-bar"></div>
+          <div class="pass-rate-legend-ticks" aria-hidden="true">
+            <span>70%</span><span>75%</span><span>80%</span><span>85%</span><span>90%</span><span>95%</span><span>100%</span>
+          </div>
+          <span class="pass-rate-legend-note">Mean of Fall, Spring &amp; Summer; all years shown, school filter applies</span>
+        </div>
+        <div id="chartPassRate" class="chart-canvas"></div>
       </div>
       <div class="chart-card span-1 tall" id="card6">
-        <div class="chart-title">6. Academic Standing Breakdown by Program</div>
-        <div id="chartStanding" class="chart-canvas tall"></div>
+        <div class="chart-title">6. Employment Rate by Program</div>
+        <div id="chartEmployment" class="chart-canvas tall"></div>
       </div>
     </div>
 
@@ -88,6 +93,10 @@
           <button class="tab-btn" data-table="Programs">Programs (13)</button>
           <button class="tab-btn" data-table="Enrollments">Enrollments (78)</button>
           <button class="tab-btn" data-table="Course_Metrics">Course_Metrics (72)</button>
+          <button class="tab-btn" data-table="Research_Publications">Research Publications (0)</button>
+          <button class="tab-btn" data-table="Research_Areas">Research Areas (0)</button>
+          <button class="tab-btn" data-table="Publication_Schools">Publication Schools (0)</button>
+          <button class="tab-btn" data-table="Publication_Areas">Publication Areas (0)</button>
         </div>
         <button class="btn-primary" id="exportCsvBtn">Export Active Table (CSV)</button>
       </div>

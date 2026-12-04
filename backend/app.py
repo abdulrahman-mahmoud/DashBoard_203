@@ -112,6 +112,24 @@ def course_metrics():
     return jsonify(_rows("Course_Metrics", year, school))
 
 
+@app.route("/api/research_data")
+def research_data():
+    conn = get_db()
+    try:
+        tables = (
+            "Research_Publications",
+            "Research_Areas",
+            "Publication_Schools",
+            "Publication_Areas",
+        )
+        return jsonify({
+            table: [dict(row) for row in conn.execute(f'SELECT * FROM "{table}"').fetchall()]
+            for table in tables
+        })
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     host = os.environ.get("HOST", "127.0.0.1")

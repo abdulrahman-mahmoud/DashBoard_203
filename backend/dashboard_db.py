@@ -27,7 +27,10 @@ def init_db(db_path=None):
         conn.execute("PRAGMA foreign_keys = ON")
         cur = conn.cursor()
         cur.execute("BEGIN")
-        for t in ("Course_Metrics", "Enrollments", "Programs", "Schools"):
+        for t in (
+            "Publication_Areas", "Publication_Schools", "Research_Publications",
+            "Research_Areas", "Course_Metrics", "Enrollments", "Programs", "Schools"
+        ):
             cur.execute('DROP TABLE IF EXISTS "%s"' % t)
 
         cur.execute('''CREATE TABLE "Schools" (
@@ -83,6 +86,38 @@ def init_db(db_path=None):
             FOREIGN KEY (school_code) REFERENCES "Schools"(code),
             UNIQUE (year, school_code, semester)
         )''')
+        cur.execute('''CREATE TABLE "Research_Areas" (
+            research_area_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            data_status TEXT NOT NULL CHECK (data_status IN ('synthetic_demo', 'verified'))
+        )''')
+        cur.execute('''CREATE TABLE "Research_Publications" (
+            publication_id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            publication_year INTEGER NOT NULL,
+            publication_type TEXT NOT NULL,
+            doi TEXT UNIQUE,
+            source TEXT NOT NULL,
+            data_status TEXT NOT NULL CHECK (data_status IN ('synthetic_demo', 'verified'))
+        )''')
+        cur.execute('''CREATE TABLE "Publication_Schools" (
+            publication_id TEXT NOT NULL,
+            school_code TEXT NOT NULL,
+            is_primary INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
+            data_status TEXT NOT NULL CHECK (data_status IN ('synthetic_demo', 'verified')),
+            PRIMARY KEY (publication_id, school_code),
+            FOREIGN KEY (publication_id) REFERENCES "Research_Publications"(publication_id),
+            FOREIGN KEY (school_code) REFERENCES "Schools"(code)
+        )''')
+        cur.execute('''CREATE TABLE "Publication_Areas" (
+            publication_id TEXT NOT NULL,
+            research_area_id TEXT NOT NULL,
+            is_primary INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
+            data_status TEXT NOT NULL CHECK (data_status IN ('synthetic_demo', 'verified')),
+            PRIMARY KEY (publication_id, research_area_id),
+            FOREIGN KEY (publication_id) REFERENCES "Research_Publications"(publication_id),
+            FOREIGN KEY (research_area_id) REFERENCES "Research_Areas"(research_area_id)
+        )''')
 
         schools = _read_csv("schools.csv")
         for r in schools:
@@ -104,12 +139,35 @@ def init_db(db_path=None):
             cur.execute('INSERT INTO "Course_Metrics" (metric_id, year, school_code, semester, pass_rate) VALUES (?,?,?,?,?)',
                         (int(r["metric_id"]), int(r["year"]), r["school_code"], r["semester"], int(r["pass_rate"])))
 
+        areas = _read_csv("research_areas.csv")
+        for r in areas:
+            cur.execute('INSERT INTO "Research_Areas" (research_area_id, name, data_status) VALUES (?,?,?)',
+                        (r["research_area_id"], r["name"], r["data_status"]))
+
+        publications = _read_csv("research_publications.csv")
+        for r in publications:
+            cur.execute('INSERT INTO "Research_Publications" (publication_id, title, publication_year, publication_type, doi, source, data_status) VALUES (?,?,?,?,?,?,?)',
+                        (r["publication_id"], r["title"], int(r["publication_year"]), r["publication_type"], r["doi"] or None, r["source"], r["data_status"]))
+
+        publication_schools = _read_csv("publication_schools.csv")
+        for r in publication_schools:
+            cur.execute('INSERT INTO "Publication_Schools" (publication_id, school_code, is_primary, data_status) VALUES (?,?,?,?)',
+                        (r["publication_id"], r["school_code"], int(r["is_primary"]), r["data_status"]))
+
+        publication_areas = _read_csv("publication_areas.csv")
+        for r in publication_areas:
+            cur.execute('INSERT INTO "Publication_Areas" (publication_id, research_area_id, is_primary, data_status) VALUES (?,?,?,?)',
+                        (r["publication_id"], r["research_area_id"], int(r["is_primary"]), r["data_status"]))
+
         cur.execute('CREATE INDEX idx_enrollments_year ON "Enrollments"(year)')
         cur.execute('CREATE INDEX idx_enrollments_school ON "Enrollments"(school_code)')
         cur.execute('CREATE INDEX idx_enrollments_program ON "Enrollments"(program_code)')
         cur.execute('CREATE INDEX idx_course_metrics_year ON "Course_Metrics"(year)')
         cur.execute('CREATE INDEX idx_course_metrics_school ON "Course_Metrics"(school_code)')
         cur.execute('CREATE INDEX idx_programs_school ON "Programs"(school_code)')
+        cur.execute('CREATE INDEX idx_research_publications_year ON "Research_Publications"(publication_year)')
+        cur.execute('CREATE INDEX idx_publication_schools_school ON "Publication_Schools"(school_code)')
+        cur.execute('CREATE INDEX idx_publication_areas_area ON "Publication_Areas"(research_area_id)')
 
         conn.commit()
         print("initialized", db_path)
